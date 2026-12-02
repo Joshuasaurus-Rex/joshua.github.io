@@ -51,6 +51,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   useEffect(() => { past.current = []; future.current = []; setZoom(null); }, [docId]);
+  // Nach Cloud-Abgleich: lokale Zwischenstände verwerfen, damit geänderte Seiten von anderen Geräten sichtbar werden
+  useEffect(() => { const h = () => { ovRef.current = {}; setOv(n => n + 1); }; window.addEventListener('schulapp-synced', h); return () => window.removeEventListener('schulapp-synced', h); }, []);
 
   // Seitenbreite anpassen
   useEffect(() => {

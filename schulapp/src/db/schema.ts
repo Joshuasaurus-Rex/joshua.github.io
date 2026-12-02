@@ -2,12 +2,15 @@ export type LearnStatus = 'neu' | 'lernen' | 'wiederholen' | 'sicher';
 export type Paper = 'blank' | 'lined' | 'grid' | 'cornell';
 export type DocKind = 'note' | 'pdf';
 
-export interface Folder { id?: number; name: string; parentId: number | null; color?: string }
-export interface Subject { id?: number; name: string; color: string }
-export interface Teacher { id?: number; name: string }
+/** Felder für den Geräte-Abgleich: uid = geräteübergreifende ID, mod = letzte Änderung (ms). */
+export interface Syncable { uid?: string; mod?: number }
+
+export interface Folder extends Syncable { id?: number; name: string; parentId: number | null; color?: string }
+export interface Subject extends Syncable { id?: number; name: string; color: string }
+export interface Teacher extends Syncable { id?: number; name: string }
 
 /** Eine Notiz oder ein PDF – gemeinsame Metadaten für Filter & Suche. */
-export interface Doc {
+export interface Doc extends Syncable {
   id?: number;
   kind: DocKind;
   title: string;
@@ -26,7 +29,7 @@ export interface Doc {
 }
 
 /** Eine Seite: Striche + Textfelder als Vektordaten (verlustfrei, exportierbar). */
-export interface Page {
+export interface Page extends Syncable {
   id?: number;
   docId: number;
   index: number;
@@ -48,7 +51,7 @@ export interface TextBox { id: string; x: number; y: number; w: number; text: st
 export interface Shape { id: string; type: 'line' | 'rect' | 'ellipse' | 'arrow'; x1: number; y1: number; x2: number; y2: number; color: string; size: number }
 
 /** Bidirektionale Links: [[Notiz]], PDF-Seite oder URL. Backlinks = Abfrage über toDocId. */
-export interface Link {
+export interface Link extends Syncable {
   id?: number;
   fromDocId: number; fromPage: number;
   rect: [x: number, y: number, w: number, h: number];
@@ -56,10 +59,10 @@ export interface Link {
 }
 
 /** Große Binärdaten (PDF, .docx-Vorlagen) getrennt, damit Listen schnell bleiben. */
-export interface BlobRec { id?: number; name: string; mime: string; data: Blob; createdAt: number }
+export interface BlobRec extends Syncable { id?: number; name: string; mime: string; data: Blob; createdAt: number }
 
-export interface ReportTemplate { id?: number; name: string; blobId: number }
-export interface Report {
+export interface ReportTemplate extends Syncable { id?: number; name: string; blobId: number }
+export interface Report extends Syncable {
   id?: number; templateId: number; week: number; year: number; dateFrom: string; dateTo: string;
   tasks: string; school: string; hours: number; hoursSchool?: number; createdAt: number;
 }
