@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzip, zip, type Zippable } from 'fflate';
 import { db } from '../../db/db';
+import { markAllDeleted } from '../sync/track';
 
 const VERSION = 1;
 const KEY = 'lastBackup';
@@ -22,7 +23,7 @@ export async function exportBackup(): Promise<Blob> {
 }
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-const strip = ({ id: _id, ...r }: Row) => r;
+const strip = ({ id: _id, uid: _u, mod: _m, ...r }: Row) => r;   // Import bekommt neue uid (sonst Kollision mit Abgleich)
 
 /** merge: bestehende Daten bleiben, Import wird (mit neuen IDs) hinzugefügt. replace: vorher alles löschen. */
 export async function importBackup(file: File, mode: 'merge' | 'replace'): Promise<{ docs: number }> {
@@ -34,6 +35,7 @@ export async function importBackup(file: File, mode: 'merge' | 'replace'): Promi
   if (m.version > VERSION) throw new Error('Sicherung stammt aus einer neueren App-Version. Bitte App aktualisieren.');
   const d = m.data as Record<string, Row[]>;
 
+  if (mode === 'replace') await markAllDeleted(db);   // damit der Cloud-Abgleich die alten Daten löscht statt zurückzuspielen
   await db.transaction('rw', db.tables, async () => {
     if (mode === 'replace') await Promise.all(db.tables.map(t => t.clear()));
     const blob = new Map<number, number>(), folder = new Map<number, number>(), subj = new Map<number, number>(), teach = new Map<number, number>(),

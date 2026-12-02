@@ -6,6 +6,8 @@ import { Menu, MenuItem } from './components/Menu';
 import { Editor } from './features/notes/Editor';
 import { ReportView } from './features/report/ReportView';
 import { SearchPalette } from './features/search/SearchPalette';
+import { SyncDialog } from './features/sync/SyncDialog';
+import { startAutoSync, useSync } from './features/sync/engine';
 import { BackupDialog } from './features/backup/BackupDialog';
 import { lastBackup } from './features/backup/backup';
 import { importPdf } from './features/pdf/pdfjs';
@@ -26,6 +28,9 @@ export default function App() {
   const openDoc = (id: number, page?: number) => { setView('notes'); setDocId(id); setTargetPage(page ?? null); };
   const [scan, setScan] = useState(false);
   const [backup, setBackup] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const sync = useSync();
+  useEffect(() => startAutoSync(), []);
   const [search, setSearch] = useState(false);
   const [busy, setBusy] = useState(false);
   const pdfInput = useRef<HTMLInputElement>(null);
@@ -74,8 +79,12 @@ export default function App() {
             <MenuItem onClick={() => { close(); setScan(true); }}>📷 Dokument scannen</MenuItem>
           </>}
         </Menu>
+        <button className="touch-target px-2 relative" onClick={() => setSyncOpen(true)} title={`Cloud-Sync: ${sync.status === 'off' ? 'nicht eingerichtet' : sync.status}${sync.error ? ' – ' + sync.error : ''}`}>
+          <span className={sync.status === 'off' ? 'opacity-40' : ''}>{sync.status === 'syncing' ? <span className="inline-block animate-spin">⟳</span> : '☁'}</span>
+          {sync.status !== 'off' && sync.status !== 'syncing' && <i className={`absolute bottom-2 right-1 w-2.5 h-2.5 rounded-full ${sync.status === 'ok' ? 'bg-green-500' : sync.status === 'error' ? 'bg-red-500' : 'bg-amber-500'}`} />}</button>
         <Menu align="right" width="w-64" button="⋯" title="Mehr" badge={backupDue} className="text-xl">
           {close => <>
+            <MenuItem onClick={() => { close(); setSyncOpen(true); }}>☁ Cloud-Sync</MenuItem>
             <MenuItem onClick={() => { close(); setBackup(true); }}>💾 Backup{backupDue && <span className="text-amber-500 text-xs">fällig</span>}</MenuItem>
             <MenuItem onClick={() => { toggle(); close(); }}>{mode === 'dark' ? '☀️ Helles Design' : '🌙 Dunkles Design'}</MenuItem>
             <MenuItem onClick={() => { toggleHefter(); close(); }}>📒 Hefter-Look: {hefter ? 'an' : 'aus'}</MenuItem>
@@ -112,6 +121,7 @@ export default function App() {
       </div>
 
       {search && <SearchPalette onClose={() => setSearch(false)} onOpenDoc={(id, page) => { setSearch(false); openDoc(id, page); }} onOpenFolder={id => { setSearch(false); setView('notes'); setFilter({ folderId: id }); setDocId(null); }} />}
+      {syncOpen && <SyncDialog onClose={() => setSyncOpen(false)} />}
       {backup && <BackupDialog onClose={() => setBackup(false)} onImported={() => setDocId(null)} />}
       {scan && <Suspense fallback={null}><Scanner onClose={() => setScan(false)} onDone={async f => { setView('notes'); setDocId(await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId, folderId: filter.folderId })); }} /></Suspense>}
     </div>

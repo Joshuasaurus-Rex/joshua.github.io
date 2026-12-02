@@ -43,3 +43,9 @@
 - **Handschrift-Suche**: Handgeschriebener Text ist nicht durchsuchbar, nur getippte Textfelder und PDF-Text (OCR optional später).
 - **PDF → PDF**: Eingebettete Striche sind Vektorpfade, nicht editierbar nach Export (das Original bleibt in der App erhalten).
 - **IndexedDB** kann vom Browser geräumt werden → Persistenz wird angefordert, Backup ist Pflicht-Feature.
+
+## Cloud-Sync (Supabase, optional)
+- Eigenes Supabase-Projekt des Nutzers: Tabelle `records` (generisch: table_name, uid, data jsonb, modified, deleted, server_ts) mit Row-Level-Security, privater Storage-Bucket `blobs` für PDFs/Bilder.
+- Lokal: jede Zeile hat `uid` (geräteübergreifend) und `mod`; Dexie-Hooks merken Änderungen/Löschungen in der separaten DB `schulapp-sync`. Verweise werden beim Hochladen von lokalen IDs in uids übersetzt und beim Herunterladen zurück.
+- Ablauf: erst holen (neuere Änderung gewinnt, Löschungen als Tombstones), dann hochladen. Automatisch beim Start, nach Änderungen, bei Online/Sichtbar und alle 2 Minuten.
+- Einrichtung und SQL-Skript stehen im Dialog „☁ Cloud-Sync" (`src/features/sync/sql.ts`).
