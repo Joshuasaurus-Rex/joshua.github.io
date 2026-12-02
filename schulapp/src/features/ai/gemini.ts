@@ -14,7 +14,7 @@ export type Mode = keyof typeof MODES;
 
 const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, knapp und klar, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
 
-export async function askGemini(jpegBase64: string, prompt: string, signal?: AbortSignal): Promise<string> {
+export async function askGemini(images: string[], prompt: string, signal?: AbortSignal): Promise<string> {
   const { key, model } = getAi();
   if (!key) throw new Error('Kein API-Key eingetragen.');
   let r: Response;
@@ -24,7 +24,7 @@ export async function askGemini(jpegBase64: string, prompt: string, signal?: Abo
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: jpegBase64 } }, { text: prompt }] }],
+        contents: [{ role: 'user', parts: [...images.map(data => ({ inlineData: { mimeType: 'image/jpeg', data } })), { text: prompt }] }],
       }),
     });
   } catch (e) { if ((e as Error).name === 'AbortError') throw e; throw new Error('Keine Verbindung (offline?).'); }
