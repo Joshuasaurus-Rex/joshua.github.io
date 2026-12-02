@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Doc, Page, PageContent } from '../../db/schema';
 import { renderPageJpeg } from './render';
-import { askGemini, DEFAULT_MODEL, getAi, MODES, setAi, type Mode } from './gemini';
+import { askGemini, DEFAULT_MODEL, getAi, listModels, MODES, setAi, type Mode } from './gemini';
 
 const inp = 'touch-target w-full px-3 rounded-xl bg-[var(--surface)] outline-none';
 const btn = 'touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50';
@@ -10,6 +10,8 @@ const LABEL: Record<Mode, string> = { check: '✔ Ergebnisse prüfen', solution:
 export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page; content: PageContent; onClose: () => void }) {
   const [cfg, setCfg] = useState(getAi());
   const [setup, setSetup] = useState(!cfg.key);
+  const [models, setModels] = useState<string[]>([]);
+  const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
   const [mode, setMode] = useState<Mode>('check');
   const [extra, setExtra] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,12 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
         {setup ? <div className="flex flex-col gap-2 text-sm">
           <p className="text-[var(--muted)]">Einmalig einen kostenlosen Gemini-Key holen: <b>aistudio.google.com</b> → „Get API key“ → Key kopieren und hier einfügen. Der Key bleibt nur auf diesem Gerät (wird nicht synchronisiert), dafür trägst du ihn auf jedem Gerät einmal ein.</p>
           <input className={inp} type="password" placeholder="Gemini API-Key (AIza…)" value={cfg.key} onChange={e => setCfg({ ...cfg, key: e.target.value })} autoComplete="off" />
-          <input className={inp} placeholder={`Modell (Standard: ${DEFAULT_MODEL})`} value={cfg.model === DEFAULT_MODEL ? '' : cfg.model} onChange={e => setCfg({ ...cfg, model: e.target.value })} />
+          <div className="flex gap-2">
+            {models.length ? <select className={inp} value={cfg.model} onChange={e => setCfg({ ...cfg, model: e.target.value })}>{models.map(m => <option key={m}>{m}</option>)}</select>
+              : <input className={inp} placeholder={`Modell (Standard: ${DEFAULT_MODEL})`} value={cfg.model === DEFAULT_MODEL ? '' : cfg.model} onChange={e => setCfg({ ...cfg, model: e.target.value })} />}
+            <button className={btn} disabled={cfg.key.trim().length < 20} onClick={loadModels} title="Modelle deines Keys abfragen">Modelle laden</button>
+          </div>
+          <p className="text-xs text-[var(--muted)]">„Modelle laden“ zeigt, was dein Key nutzen darf (Pro-Modelle stehen oben). Pro-Modelle sind im kostenlosen Kontingent oft stark begrenzt oder gesperrt – dann „flash“ nehmen.</p>
           <div className="flex gap-2"><button className={`${btn} bg-[var(--accent)] !text-black`} disabled={cfg.key.trim().length < 20} onClick={() => { setAi(cfg.key, cfg.model); setCfg(getAi()); setSetup(false); }}>Speichern</button>
             {getAi().key && <button className={btn} onClick={() => { setCfg(getAi()); setSetup(false); }}>Abbrechen</button>}</div>
         </div> : <>
