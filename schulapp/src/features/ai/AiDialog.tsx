@@ -19,6 +19,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const taskDocRec = allDocs.find(d => d.id === taskDoc);
   const [models, setModels] = useState<string[]>([]);
   const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
+  useEffect(() => { if (getAi().key) listModels(getAi().key).then(l => { setModels(l); const cur = getAi().model; if (l.length && !l.includes(cur)) { setAi(getAi().key, l[0]); setCfg(getAi()); } }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>('check');
   const [extra, setExtra] = useState('');
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(''); const [info, setInfo] = useState('');
@@ -117,6 +118,9 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
               <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskTo} onChange={e => setTaskTo(+e.target.value)}>
                 {Array.from({ length: taskDocRec.pageCount }, (_, i) => i + 1).filter(n => n >= taskFrom).map(n => <option key={n} value={n}>{n}</option>)}</select></div>}
           </div>
+          <label className="flex items-center gap-2 text-sm"><span className="text-[var(--muted)]">Modell</span>
+            {models.length ? <select className={`${inp} !w-auto flex-1`} value={cfg.model} onChange={e => { setAi(cfg.key, e.target.value); setCfg(getAi()); }}>{models.map(m => <option key={m}>{m}</option>)}</select>
+              : <span className="flex-1">{cfg.model} <span className="text-[var(--muted)]">(Liste wird geladen…)</span></span>}</label>
           <div className="flex flex-wrap gap-2">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className={`${btn} text-sm ${mode === m ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => setMode(m)}>{LABEL[m]}</button>)}</div>
           <input className={inp} placeholder="Optional: eigene Frage, z. B. „Nur Aufgabe 3 prüfen“" value={extra} onChange={e => setExtra(e.target.value)} onKeyDown={e => e.key === 'Enter' && !busy && run()} />
           <div className="flex gap-2 items-center">
