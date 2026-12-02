@@ -57,7 +57,7 @@ export interface BlobRec { id?: number; name: string; mime: string; data: Blob; 
 export interface ReportTemplate { id?: number; name: string; blobId: number }
 export interface Report {
   id?: number; templateId: number; week: number; year: number; dateFrom: string; dateTo: string;
-  tasks: string; school: string; hours: number; createdAt: number;
+  tasks: string; school: string; hours: number; hoursSchool?: number; createdAt: number;
 }
 
 /** Inhalt einer Seite (Undo/Redo arbeitet auf diesen Snapshots). */
