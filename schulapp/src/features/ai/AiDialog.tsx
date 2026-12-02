@@ -14,7 +14,8 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const [setup, setSetup] = useState(false);
   const allDocs = useLiveQuery(() => db.docs.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const [taskDoc, setTaskDoc] = useState<number | ''>(doc.role === 'loesung' && doc.pairId ? doc.pairId : ''); const [taskFrom, setTaskFrom] = useState(1); const [taskTo, setTaskTo] = useState(1);
-  const [ownTo, setOwnTo] = useState(page.index + 1);        // meine Lösungen: von dieser Seite bis ownTo
+  const isSol = doc.role === 'loesung';
+  const [ownFrom, setOwnFrom] = useState(isSol ? 1 : page.index + 1); const [ownTo, setOwnTo] = useState(isSol ? 9999 : page.index + 1);   // meine Seiten (Lösungsblatt: standardmäßig alle)
   const ownDocPages = useLiveQuery(() => db.pages.where('docId').equals(doc.id!).sortBy('index'), [doc.id]) ?? [];
   const taskDocRec = allDocs.find(d => d.id === taskDoc);
   const autoPair = useRef(doc.role === 'loesung' && !!doc.pairId);
@@ -31,7 +32,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const ac = useRef<AbortController | null>(null);
   useEffect(() => () => ac.current?.abort(), []);
 
-  const plan = () => buildPlan(doc, page, content, { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownTo });
+  const plan = () => buildPlan(doc, page, content, { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownFrom, ownTo });
   const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>, stitched = false) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl, stitched });
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); setInfo(''); ac.current = new AbortController();
@@ -69,9 +70,11 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             {getAi().key && <button className={btn} onClick={() => { setCfg(getAi()); setSetup(false); }}>Abbrechen</button>}</div>
         </div> : <>
           <div className="rounded-xl bg-[var(--surface)] p-3 flex flex-col gap-2 text-sm">
-            <div className="flex items-center gap-2 flex-wrap"><b>Meine Lösungen:</b> ab Seite {page.index + 1} bis
-              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={ownTo} onChange={e => setOwnTo(+e.target.value)}>
-                {ownDocPages.filter(x => x.index >= page.index).map(x => <option key={x.id} value={x.index + 1}>Seite {x.index + 1}</option>)}</select></div>
+            <div className="flex items-center gap-2 flex-wrap"><b>Meine Seiten:</b> von
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={ownFrom} onChange={e => { const v = +e.target.value; setOwnFrom(v); if (Math.min(ownTo, ownDocPages.length) < v) setOwnTo(v); }}>
+                {ownDocPages.map(x => <option key={x.id} value={x.index + 1}>{x.index + 1}</option>)}</select> bis
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={Math.min(ownTo, ownDocPages.length || 1)} onChange={e => setOwnTo(+e.target.value)}>
+                {ownDocPages.filter(x => x.index + 1 >= ownFrom).map(x => <option key={x.id} value={x.index + 1}>{x.index + 1}</option>)}</select></div>
             <div><b>Aufgaben</b> stehen:</div>
             <div className="flex gap-2">
               <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { setTaskDoc(e.target.value ? +e.target.value : ''); setTaskFrom(1); setTaskTo(1); }}>

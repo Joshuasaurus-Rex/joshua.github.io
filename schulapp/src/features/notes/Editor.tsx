@@ -180,7 +180,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     try {
       const pl = await buildPlan(doc, p, cur(p)), pr = loadPrefs();
       const msg = await sendToGeminiApp(pl, doc.title, buildPrompt({ ...pr, subject: subjects.find(x => x.id === doc.subjectId)?.name, title: doc.title, plan: pl, stitched: true }));
-      setToast(msg);
+      setToast(`${pl.nTask + pl.nOwn} Seite(n) gesendet (${pl.nTask ? pl.nTask + ' Aufgaben + ' : ''}${pl.nOwn} ${doc.role === 'loesung' ? 'Lösungen' : 'eigene'}). ${msg}`);
     } catch (e) { if ((e as Error).name !== 'AbortError') setToast('❌ ' + (e as Error).message); } finally { setSharing(false); setTimeout(() => setToast(''), 12000); }
   };
   const [exporting, setExporting] = useState(false);
