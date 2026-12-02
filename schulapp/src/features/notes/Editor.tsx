@@ -18,6 +18,7 @@ import { flatTree } from '../../lib/folders';
 import { deleteDocs } from '../../lib/docs';
 import { AiDialog } from '../ai/AiDialog';
 import { buildPlan, buildPrompt, loadPrefs, sendToGeminiApp } from '../ai/share';
+import { getAi } from '../ai/gemini';
 
 const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
@@ -165,7 +166,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     if (!confirm('Diese Notiz endgültig löschen?')) return;
     await deleteDocs([docId]); onClose();
   };
-  const [aiPage, setAiPage] = useState<Page | null>(null);
+  const [aiPage, setAiPage] = useState<Page | null>(null); const [aiAuto, setAiAuto] = useState(false);
   /** Seite, die im Scroll-Bereich am meisten sichtbar ist */
   const visiblePage = () => {
     const sc = scroller.current; if (!sc) return pages[0];
@@ -178,7 +179,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   const quickGemini = async () => {
     const p = visiblePage(); if (!p || !doc) return; setSharing(true); setToast('');
     try {
-      const pl = await buildPlan(doc, p, cur(p)), pr = loadPrefs();
+      const pl = await buildPlan(doc, p, cur(p), { width: 1600 }), pr = loadPrefs();
       const msg = await sendToGeminiApp(pl, doc.title, buildPrompt({ ...pr, subject: subjects.find(x => x.id === doc.subjectId)?.name, title: doc.title, plan: pl, stitched: true, filled: doc.role === 'ausgefuellt' }));
       setToast(`${pl.nTask + pl.nOwn} Seite(n) gesendet (${pl.nTask ? pl.nTask + ' Aufgaben + ' : ''}${pl.nOwn} ${doc.role === 'loesung' ? 'Lösungen' : 'bearbeitet'}). ${msg}`);
     } catch (e) { if ((e as Error).name !== 'AbortError') setToast('❌ ' + (e as Error).message); } finally { setSharing(false); setTimeout(() => setToast(''), 12000); }
@@ -238,7 +239,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
         </Menu>
         <LinksMenu doc={doc} onOpen={onOpenDoc} />
         <button className="touch-target px-3 rounded-xl bg-[var(--accent)] text-black hover:brightness-110 shrink-0 disabled:opacity-50" disabled={sharing} onClick={quickGemini} title="Sichtbare Seite sofort an die Gemini-App senden (mit den zuletzt gewählten KI-Einstellungen)">{sharing ? '…' : '📤 Gemini'}</button>
-        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] hover:brightness-125 shrink-0" onClick={() => setAiPage(visiblePage() ?? null)} title="KI-Einstellungen: Modus, Aufgabenart, Seiten wählen, direkt prüfen">🤖</button>
+        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] hover:brightness-125 shrink-0" onClick={() => { setAiAuto(!!getAi().key); setAiPage(visiblePage() ?? null); }} title="Direkt prüfen (einzelne Bilder, Ergebnis erscheint hier) – gute Lesbarkeit auch bei mehreren Seiten. Dort auch: Modus, Aufgabenart, Seiten wählen">🤖 Prüfen</button>
         <button className="touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
@@ -280,7 +281,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
         <button onClick={addPage} className="touch-target mx-auto block px-6 rounded-xl bg-[var(--accent)] text-black font-medium">+ Leere Seite</button>
       </div>
       {toast && <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] md:max-w-md rounded-2xl bg-[var(--bg)] border border-[var(--line)] shadow-xl px-4 py-3 text-sm" onClick={() => setToast('')}>{toast}</div>}
-      {aiPage && <AiDialog doc={doc} page={aiPage} content={cur(aiPage)} onClose={() => setAiPage(null)} />}
+      {aiPage && <AiDialog doc={doc} page={aiPage} content={cur(aiPage)} autoRun={aiAuto} onClose={() => setAiPage(null)} />}
       {linkDraft && <LinkDialog fromDocId={docId} fromPage={linkDraft.index} rect={linkDraft.rect} onClose={() => setLinkDraft(null)} />}
     </div>
   );
