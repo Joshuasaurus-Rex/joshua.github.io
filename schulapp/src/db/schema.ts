@@ -1,0 +1,62 @@
+export type LearnStatus = 'neu' | 'lernen' | 'wiederholen' | 'sicher';
+export type Paper = 'blank' | 'lined' | 'grid' | 'cornell';
+export type DocKind = 'note' | 'pdf';
+
+export interface Folder { id?: number; name: string; parentId: number | null; color?: string }
+export interface Subject { id?: number; name: string; color: string }
+export interface Teacher { id?: number; name: string }
+
+/** Eine Notiz oder ein PDF – gemeinsame Metadaten für Filter & Suche. */
+export interface Doc {
+  id?: number;
+  kind: DocKind;
+  title: string;
+  folderId: number | null;
+  subjectId?: number;
+  teacherId?: number;
+  tags: string[];
+  status: LearnStatus;
+  date: string;               // ISO yyyy-mm-dd
+  paper: Paper;
+  text: string;               // Textfelder + extrahierter PDF-Text (Volltextsuche)
+  pdfBlobId?: number;         // -> blobs
+  pageCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Eine Seite: Striche + Textfelder als Vektordaten (verlustfrei, exportierbar). */
+export interface Page {
+  id?: number;
+  docId: number;
+  index: number;
+  strokes: Stroke[];
+  textBoxes: TextBox[];
+  shapes: Shape[];
+}
+export interface Stroke {
+  id: string; tool: 'pen' | 'highlighter'; color: string; size: number;
+  points: [x: number, y: number, pressure: number][];
+}
+export interface TextBox { id: string; x: number; y: number; w: number; text: string; size: number; color: string }
+export interface Shape { id: string; type: 'line' | 'rect' | 'ellipse' | 'arrow'; x1: number; y1: number; x2: number; y2: number; color: string; size: number }
+
+/** Bidirektionale Links: [[Notiz]], PDF-Seite oder URL. Backlinks = Abfrage über toDocId. */
+export interface Link {
+  id?: number;
+  fromDocId: number; fromPage: number;
+  rect: [x: number, y: number, w: number, h: number];
+  toDocId?: number; toPage?: number; url?: string;
+}
+
+/** Große Binärdaten (PDF, .docx-Vorlagen) getrennt, damit Listen schnell bleiben. */
+export interface BlobRec { id?: number; name: string; mime: string; data: Blob; createdAt: number }
+
+export interface ReportTemplate { id?: number; name: string; blobId: number }
+export interface Report {
+  id?: number; templateId: number; week: number; year: number; dateFrom: string; dateTo: string;
+  tasks: string; school: string; hours: number; createdAt: number;
+}
+
+/** Inhalt einer Seite (Undo/Redo arbeitet auf diesen Snapshots). */
+export type PageContent = Pick<Page, 'strokes' | 'shapes' | 'textBoxes'>;
