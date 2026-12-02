@@ -17,9 +17,9 @@ const wrapText = (g: CanvasRenderingContext2D, text: string, maxW: number): stri
 };
 
 /** Rendert eine Seite (PDF-Hintergrund, Bilder, Handschrift, Formen, Text) als JPEG für die KI. Gibt base64 ohne Prefix zurück. */
-export async function renderPageJpeg(doc: Doc, page: Page, c: PageContent, width = 1200): Promise<string> {
+export async function renderPageJpeg(doc: Doc, page: Page, c: PageContent, width = 1200, quality = 0.75): Promise<string> {
   const pw = page.w ?? 1240, ph = page.h ?? 1754;
-  const k = Math.min(1.6, width / pw);
+  const k = Math.min(2, width / pw);
   const cv = document.createElement('canvas'); cv.width = Math.round(pw * k); cv.height = Math.round(ph * k);
   const g = cv.getContext('2d')!;
   g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
@@ -48,5 +48,5 @@ export async function renderPageJpeg(doc: Doc, page: Page, c: PageContent, width
     g.font = `${t.size}px sans-serif`; g.fillStyle = t.color; g.textBaseline = 'top';
     wrapText(g, t.text, t.w).forEach((ln, i) => g.fillText(ln, t.x, t.y + i * t.size * 1.4));
   }
-  return cv.toDataURL('image/jpeg', 0.75).split(',')[1];
+  return cv.toDataURL('image/jpeg', quality).split(',')[1];
 }
