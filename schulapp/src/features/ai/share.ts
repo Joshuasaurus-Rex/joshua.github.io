@@ -16,7 +16,7 @@ export interface Plan { imgs: string[]; nTask: number; nOwn: number }
 const asContent = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 
 /** Bilder in Reihenfolge: [Aufgabenseiten…, meine Seiten…]. Ohne Angabe: Lösungsblatt → zugehöriges Arbeitsblatt (alle Seiten), sonst nur die Seite selbst. */
-export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts: { task?: { doc: Doc; from: number; to: number } | null; ownFrom?: number; ownTo?: number } = {}): Promise<Plan> {
+export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts: { task?: { doc: Doc; from: number; to: number } | null; ownFrom?: number; ownTo?: number; width?: number } = {}): Promise<Plan> {
   let task = opts.task;
   if (task === undefined && doc.role === 'loesung' && doc.pairId) {
     const d = await db.docs.get(doc.pairId); if (d) task = { doc: d, from: 1, to: Math.min(d.pageCount, 8) };
@@ -25,14 +25,14 @@ export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts
   if (task) {
     const tps = (await db.pages.where('docId').equals(task.doc.id!).sortBy('index')).filter(x => x.index >= task!.from - 1 && x.index <= task!.to - 1);
     if (!tps.length) throw new Error('Aufgabenblatt: Seiten nicht gefunden.');
-    for (const tp of tps) imgs.push(await renderPageJpeg(task.doc, tp, asContent(tp)));
+    for (const tp of tps) imgs.push(await renderPageJpeg(task.doc, tp, asContent(tp), opts.width));
     nTask = tps.length;
   }
   // Lösungsblatt: standardmäßig ALLE Seiten (Lösungen gehen oft über mehrere Seiten); sonst nur die gewählte/sichtbare Seite
   const all = doc.role === 'loesung' || doc.role === 'ausgefuellt';
   const from = opts.ownFrom ?? (all ? 1 : page.index + 1), to = opts.ownTo ?? (all ? Infinity : page.index + 1);
   const own = (await db.pages.where('docId').equals(doc.id!).sortBy('index')).filter(x => x.index + 1 >= from && x.index + 1 <= to);
-  for (const p of own) imgs.push(await renderPageJpeg(doc, p, p.id === page.id ? content : asContent(p)));
+  for (const p of own) imgs.push(await renderPageJpeg(doc, p, p.id === page.id ? content : asContent(p), opts.width));
   if (imgs.length > 8) throw new Error('Maximal 8 Seiten auf einmal.');
   return { imgs, nTask, nOwn: own.length || 1 };
 }
@@ -78,7 +78,7 @@ export async function sendToGeminiApp(plan: Plan, title: string, promptText: str
     : imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))], i < nTask ? `Aufgaben-${i + 1}.jpg` : `Loesungen-${i - nTask + 1}.jpg`, { type: 'image/jpeg' }));
   if (mobile && navigator.canShare?.({ files })) {
     await navigator.share({ files, text: promptText });
-    return `Im Teilen-Menü die Gemini-App wählen. ${imgs.length > 1 ? 'Alle Seiten sind in EINEM Bild. ' : ''}Die Frage ist als Text dabei – fehlt sie, im 🤖-Dialog „📋 Frage kopieren“ und einfügen.`;
+    return `Im Teilen-Menü die Gemini-App wählen. ${imgs.length > 1 ? 'Alle Seiten sind in EINEM Bild. ' : ''}${imgs.length > 2 ? '⚠ Bei mehr als 2 Seiten wird die Schrift klein – dann besser „🤖 Prüfen“ (einzelne Bilder). ' : ''}Die Frage ist als Text dabei – fehlt sie, im 🤖-Dialog „📋 Frage kopieren“ und einfügen.`;
   }
   let copied = false;
   try {
@@ -87,6 +87,6 @@ export async function sendToGeminiApp(plan: Plan, title: string, promptText: str
   } catch { /* Zwischenablage nicht verfügbar → Download */ }
   if (!copied) { files.forEach(f => download(f, f.name)); await navigator.clipboard.writeText(promptText).catch(() => {}); }
   if (getOpenWeb()) window.open('https://gemini.google.com/app', '_blank', 'noopener');
-  return copied ? `${imgs.length > 1 ? 'Alle Seiten sind als EIN Bild' : 'Das Bild ist'} in der Zwischenablage. In Gemini (App oder Website) zuerst Strg+V. Danach „📋 Frage kopieren“ und ebenfalls einfügen.`
+  return copied ? `${imgs.length > 1 ? 'Alle Seiten sind als EIN Bild' : 'Das Bild ist'} in der Zwischenablage.${imgs.length > 2 ? ' ⚠ Bei mehr als 2 Seiten wird die Schrift klein – besser „🤖 Prüfen“ (einzelne Bilder).' : ''} In Gemini (App oder Website) zuerst Strg+V. Danach „📋 Frage kopieren“ und ebenfalls einfügen.`
     : 'Bild(er) heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen. Die Frage ist in der Zwischenablage (Strg+V).';
 }

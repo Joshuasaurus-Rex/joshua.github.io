@@ -9,11 +9,12 @@ const inp = 'touch-target w-full px-3 rounded-xl bg-[var(--surface)] outline-non
 const btn = 'touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50';
 const LABEL: Record<Mode, string> = { check: '✔ Ergebnisse prüfen', solution: '🧮 Lösungsweg zeigen', feedback: '✍ Feedback zum Text', explain: '📖 Erklären / Zusammenfassen' };
 
-export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page; content: PageContent; onClose: () => void }) {
+export function AiDialog({ doc, page, content, autoRun, onClose }: { doc: Doc; page: Page; content: PageContent; autoRun?: boolean; onClose: () => void }) {
   const [cfg, setCfg] = useState(getAi());
   const [setup, setSetup] = useState(false);
   const allDocs = useLiveQuery(() => db.docs.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const [taskDoc, setTaskDoc] = useState<number | ''>(doc.role === 'loesung' && doc.pairId ? doc.pairId : ''); const [taskFrom, setTaskFrom] = useState(1); const [taskTo, setTaskTo] = useState(1);
+  const touched = useRef(false);   // Bereichs-/Aufgabenwahl vom Nutzer geändert? Sonst Standard (Zuordnung, alle Seiten bei Lösungsblatt)
   const isSol = doc.role === 'loesung' || doc.role === 'ausgefuellt';
   const [ownFrom, setOwnFrom] = useState(isSol ? 1 : page.index + 1); const [ownTo, setOwnTo] = useState(isSol ? 9999 : page.index + 1);   // meine Seiten (Lösungsblatt: standardmäßig alle)
   const ownDocPages = useLiveQuery(() => db.pages.where('docId').equals(doc.id!).sortBy('index'), [doc.id]) ?? [];
@@ -32,7 +33,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const ac = useRef<AbortController | null>(null);
   useEffect(() => () => ac.current?.abort(), []);
 
-  const plan = () => buildPlan(doc, page, content, { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownFrom, ownTo });
+  const plan = (hi = false) => buildPlan(doc, page, content, touched.current ? { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownFrom, ownTo, width: hi ? 1600 : 1200 } : { width: hi ? 1600 : 1200 });
   const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>, stitched = false) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl, stitched, filled: doc.role === 'ausgefuellt' });
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); setInfo(''); ac.current = new AbortController();
@@ -44,11 +45,12 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
       setAnswer(await askGemini(pl.imgs, promptFor(pl), ac.current.signal, t => { setAnswer(t); if (first) { first = false; setInfo(`Bilder: ${((t1 - t0) / 1000).toFixed(1)} s · erste Antwort nach ${((performance.now() - t1) / 1000).toFixed(1)} s (${cfg.model})`); } }, (sec, n) => setInfo(`Gemini ist gerade überlastet – neuer Versuch ${n}/3 in ${sec} s…`)));
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
+  useEffect(() => { if (autoRun && getAi().key) run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const lastPrompt = useRef('');
   /** Seiten an die Gemini-App geben (nutzt dein Gemini-Abo statt API-Key) */
   const sendApp = async () => {
     setBusy(true); setErr(''); setNote('');
-    try { const pl = await plan(); lastPrompt.current = promptFor(pl, true); setNote(await sendToGeminiApp(pl, doc.title, lastPrompt.current)); }
+    try { const pl = await plan(true); lastPrompt.current = promptFor(pl, true); setNote(await sendToGeminiApp(pl, doc.title, lastPrompt.current)); }
     catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -71,21 +73,21 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
         </div> : <>
           <div className="rounded-xl bg-[var(--surface)] p-3 flex flex-col gap-2 text-sm">
             <div className="flex items-center gap-2 flex-wrap"><b>Meine Seiten:</b> von
-              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={ownFrom} onChange={e => { const v = +e.target.value; setOwnFrom(v); if (Math.min(ownTo, ownDocPages.length) < v) setOwnTo(v); }}>
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={ownFrom} onChange={e => { touched.current = true; const v = +e.target.value; setOwnFrom(v); if (Math.min(ownTo, ownDocPages.length) < v) setOwnTo(v); }}>
                 {ownDocPages.map(x => <option key={x.id} value={x.index + 1}>{x.index + 1}</option>)}</select> bis
-              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={Math.min(ownTo, ownDocPages.length || 1)} onChange={e => setOwnTo(+e.target.value)}>
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={Math.min(ownTo, ownDocPages.length || 1)} onChange={e => { touched.current = true; setOwnTo(+e.target.value); }}>
                 {ownDocPages.filter(x => x.index + 1 >= ownFrom).map(x => <option key={x.id} value={x.index + 1}>{x.index + 1}</option>)}</select></div>
             <div><b>Aufgaben</b> stehen:</div>
             <div className="flex gap-2">
-              <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { setTaskDoc(e.target.value ? +e.target.value : ''); setTaskFrom(1); setTaskTo(1); }}>
+              <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { touched.current = true; setTaskDoc(e.target.value ? +e.target.value : ''); setTaskFrom(1); setTaskTo(1); }}>
                 <option value="">– auf denselben Seiten wie meine Lösungen –</option>
                 {allDocs.map(d => <option key={d.id} value={d.id}>{d.kind === 'pdf' ? '📄' : '✏️'} {d.role === 'arbeitsblatt' ? '📝 ' : ''}{d.title}</option>)}
               </select>
             </div>
             {taskDocRec && <div className="flex items-center gap-2 flex-wrap">Seite
-              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskFrom} onChange={e => { const v = +e.target.value; setTaskFrom(v); if (taskTo < v) setTaskTo(v); }}>
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskFrom} onChange={e => { touched.current = true; const v = +e.target.value; setTaskFrom(v); if (taskTo < v) setTaskTo(v); }}>
                 {Array.from({ length: taskDocRec.pageCount }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select> bis
-              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskTo} onChange={e => setTaskTo(+e.target.value)}>
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskTo} onChange={e => { touched.current = true; setTaskTo(+e.target.value); }}>
                 {Array.from({ length: taskDocRec.pageCount }, (_, i) => i + 1).filter(n => n >= taskFrom).map(n => <option key={n} value={n}>{n}</option>)}</select></div>}
           </div>
           <div className="flex flex-wrap gap-2">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className={`${btn} text-sm ${mode === m ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => setMode(m)}>{LABEL[m]}</button>)}</div>
@@ -96,7 +98,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             <button className={`${btn} bg-[var(--accent)] !text-black font-medium w-full`} disabled={busy} onClick={sendApp}>📤 An Gemini senden (mit deinem Abo)</button>
             <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" defaultChecked={getOpenWeb()} onChange={e => setOpenWeb(e.target.checked)} /> Am PC zusätzlich gemini.google.com im Browser öffnen (aus, wenn du die Gemini-App nutzt)</label>
             <div className="text-xs text-[var(--muted)]">Tablet: Teilen-Menü → Gemini-App, die Frage ist schon dabei. PC: Bild wird kopiert, dann in Gemini mit Strg+V einfügen.</div>
-            <div className="flex gap-2 items-center"><button className="text-sm underline text-[var(--muted)]" onClick={async () => { const t = lastPrompt.current || promptFor(await plan(), true); await navigator.clipboard.writeText(t); setNote('Frage-Text kopiert.'); }}>📋 Frage kopieren</button></div>
+            <div className="flex gap-2 items-center"><button className="text-sm underline text-[var(--muted)]" onClick={async () => { const t = lastPrompt.current || promptFor(await plan(true), true); await navigator.clipboard.writeText(t); setNote('Frage-Text kopiert.'); }}>📋 Frage kopieren</button></div>
             {note && <div className="text-xs text-[var(--muted)]">{note}</div>}
           </div>
           <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] p-3">
