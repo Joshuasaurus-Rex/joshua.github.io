@@ -45,7 +45,9 @@ export async function sendToGeminiApp(plan: Plan, title: string, promptText: str
   const { imgs, nTask } = plan;
   const files = imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))],
     `${imgs.length > 1 ? (i < nTask ? `Aufgaben-${i + 1}` : `Loesungen-${i - nTask + 1}`) : title.replace(/[\\/:*?"<>|]/g, '_')}.jpg`, { type: 'image/jpeg' }));
-  if (navigator.canShare?.({ files })) {
+  // Teilen-Menü nur auf Handy/Tablet (dort gibt es die Gemini-App); am PC bietet Windows/macOS keine Gemini-App an
+  const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  if (mobile && navigator.canShare?.({ files })) {
     await navigator.share({ files, text: promptText });
     return 'Im Teilen-Menü die Gemini-App wählen. Die Frage ist schon als Text dabei.';
   }
