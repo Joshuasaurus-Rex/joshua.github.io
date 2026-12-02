@@ -6,6 +6,7 @@ import { Menu, MenuItem } from './components/Menu';
 import { Editor } from './features/notes/Editor';
 import { ReportView } from './features/report/ReportView';
 import { SearchPalette } from './features/search/SearchPalette';
+import { deleteDocs } from './lib/docs';
 import { SyncDialog } from './features/sync/SyncDialog';
 import { setCfg } from './features/sync/cloud';
 import { startAutoSync, useSync } from './features/sync/engine';
@@ -40,6 +41,12 @@ export default function App() {
   useEffect(() => startAutoSync(), []);
   const [search, setSearch] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sel, setSel] = useState<Set<number> | null>(null);   // Auswahlmodus (null = aus)
+  const delSel = async (ids: number[]) => {
+    if (!ids.length || !confirm(ids.length === 1 ? 'Dieses Blatt endgültig löschen?' : `${ids.length} Blätter endgültig löschen?`)) return;
+    try { await deleteDocs(ids); } catch (e) { alert('Löschen fehlgeschlagen: ' + (e as Error).message); return; }
+    if (docId && ids.includes(docId)) setDocId(null); setSel(null);
+  };
   const pdfInput = useRef<HTMLInputElement>(null);
   useEffect(() => { requestPersistence(); }, []);
   useEffect(() => {
@@ -108,19 +115,26 @@ export default function App() {
 
         {view === 'report' ? <ReportView /> : <>
           <div className={`${docId && 'hidden md:flex'} w-full md:w-64 xl:w-72 shrink-0 border-r border-[var(--line)] flex-col min-h-0 flex`}>
-            <div className="px-4 py-2.5 text-sm font-semibold" style={{ background: activeSubject?.color ?? 'var(--surface)', color: activeSubject ? '#000' : 'var(--muted)' }}>
-              {[activeSubject && `Hefter · ${activeSubject.name}`, filter.folderId && `📁 ${folderPath(folders, filter.folderId)}`].filter(Boolean).join('  ·  ') || 'Alle Blätter'} <span className="font-normal opacity-70">({docs.length})</span></div>
+            <div className="px-4 py-2.5 text-sm font-semibold flex items-center gap-1" style={{ background: activeSubject?.color ?? 'var(--surface)', color: activeSubject ? '#000' : 'var(--muted)' }}>
+              <span className="flex-1 min-w-0 truncate">{[activeSubject && `Hefter · ${activeSubject.name}`, filter.folderId && `📁 ${folderPath(folders, filter.folderId)}`].filter(Boolean).join('  ·  ') || 'Alle Blätter'} <span className="font-normal opacity-70">({docs.length})</span></span>
+              <button className="px-2 font-normal text-sm underline opacity-80" onClick={() => setSel(sel ? null : new Set())}>{sel ? 'Fertig' : '☑ Auswählen'}</button></div>
             <ul className="flex-1 overflow-y-auto">
               {docs.map(d => {
                 const s = subjects.find(x => x.id === d.subjectId);
-                return <li key={d.id}><button draggable onDragStart={e => e.dataTransfer.setData('text/docid', String(d.id))} onClick={() => setDocId(d.id!)} className={`w-full text-left px-3 py-2.5 hover:bg-[var(--surface)] ${d.id === docId ? 'bg-[var(--surface)]' : ''}`} style={{ borderLeft: `6px solid ${s?.color ?? 'transparent'}` }}>
-                  <div className="truncate">{d.kind === 'pdf' ? '📄 ' : ''}{d.title}</div>
+                return <li key={d.id} className="flex items-stretch group"><button draggable onDragStart={e => e.dataTransfer.setData('text/docid', String(d.id))} onClick={() => sel ? setSel(n => { const x = new Set(n); x.has(d.id!) ? x.delete(d.id!) : x.add(d.id!); return x; }) : setDocId(d.id!)} className={`flex-1 min-w-0 text-left px-3 py-2.5 hover:bg-[var(--surface)] ${d.id === docId && !sel ? 'bg-[var(--surface)]' : ''} ${sel?.has(d.id!) ? 'bg-[var(--accent)]/20' : ''}`} style={{ borderLeft: `6px solid ${s?.color ?? 'transparent'}` }}>
+                  <div className="truncate">{sel && <span className="mr-2">{sel.has(d.id!) ? '☑' : '☐'}</span>}{d.kind === 'pdf' ? '📄 ' : ''}{d.title}</div>
                   {d.role && <div className="mt-0.5"><span className={`text-[11px] px-1.5 py-0.5 rounded-md ${d.role === 'loesung' ? 'bg-green-500/20 text-green-500' : 'bg-blue-500/20 text-blue-400'}`}>{d.role === 'loesung' ? '✅ Lösung' : '📝 Arbeitsblatt'}</span></div>}
                   <div className="text-xs text-[var(--muted)] truncate">{[s?.name, d.folderId ? '📁 ' + (folders.find(f => f.id === d.folderId)?.name ?? '') : '', d.date.split('-').reverse().join('.'), `${d.pageCount} S.`].filter(Boolean).join(' · ')}</div>
-                </button></li>;
+                </button>
+                  {!sel && <Menu align="right" width="w-44" button="⋯" title="Blatt-Aktionen" className="!min-h-full !min-w-9 !px-2 opacity-50 group-hover:opacity-100 rounded-none">
+                    {close => <button className="touch-target px-3 rounded-xl text-left text-red-500 hover:bg-[var(--surface)]" onClick={() => { close(); delSel([d.id!]); }}>🗑 Löschen</button>}</Menu>}
+                </li>;
               })}
               {!docs.length && <li className="p-4 text-[var(--muted)] text-sm">Hier ist noch nichts. Starte mit <b>＋ Neu</b> oben rechts.</li>}
             </ul>
+            {sel && <div className="p-2 border-t border-[var(--line)] flex gap-2 items-center bg-[var(--bg)]">
+              <button className="touch-target px-3 rounded-xl bg-[var(--surface)] text-sm" onClick={() => setSel(new Set(sel.size === docs.length ? [] : docs.map(d => d.id!)))}>{sel.size === docs.length ? 'Keine' : 'Alle'}</button>
+              <button className="touch-target flex-1 rounded-xl bg-red-600 text-white disabled:opacity-40" disabled={!sel.size} onClick={() => delSel([...sel])}>🗑 {sel.size} löschen</button></div>}
           </div>
           {docId
             ? <div className="flex-1 flex flex-col min-w-0"><button className="md:hidden touch-target text-left px-3 border-b border-[var(--line)]" onClick={() => setDocId(null)}>← Liste</button><Editor key={`${docId}-${targetPage ?? 0}`} docId={docId} targetPage={targetPage} onOpenDoc={openDoc} onClose={() => setDocId(null)} /></div>

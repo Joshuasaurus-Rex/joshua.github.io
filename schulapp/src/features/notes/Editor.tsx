@@ -15,6 +15,7 @@ import { LinkDialog } from './LinkDialog';
 import { LinksMenu } from './LinksMenu';
 import { storeImage } from '../../lib/images';
 import { flatTree } from '../../lib/folders';
+import { deleteDocs } from '../../lib/docs';
 import { AiDialog } from '../ai/AiDialog';
 
 const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
@@ -161,7 +162,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   };
   const delDoc = async () => {
     if (!confirm('Diese Notiz endgültig löschen?')) return;
-    await db.pages.where('docId').equals(docId).delete(); await db.links.where('fromDocId').equals(docId).delete(); await db.docs.delete(docId); onClose();
+    await deleteDocs([docId]); onClose();
   };
   const [aiPage, setAiPage] = useState<Page | null>(null);
   /** Seite, die im Scroll-Bereich am meisten sichtbar ist */
