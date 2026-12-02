@@ -1,0 +1,42 @@
+/** Gemini-Anbindung (direkt aus dem Browser, eigener API-Key – bleibt nur auf diesem Gerät). */
+const K = 'ai.key', M = 'ai.model';
+export const DEFAULT_MODEL = 'gemini-2.5-flash';
+export const getAi = () => ({ key: localStorage.getItem(K) ?? '', model: localStorage.getItem(M) || DEFAULT_MODEL });
+export const setAi = (key: string, model: string) => { localStorage.setItem(K, key.trim()); localStorage.setItem(M, model.trim() || DEFAULT_MODEL); };
+
+export const MODES = {
+  check: 'Prüfe die Aufgaben und Ergebnisse auf dieser Seite. Sage zu jeder Aufgabe, ob sie richtig oder falsch ist. Bei Fehlern erkläre kurz, wo der Fehler liegt, und gib einen Hinweis zur Korrektur – aber nicht gleich die komplette Musterlösung.',
+  solution: 'Prüfe die Aufgaben und Ergebnisse auf dieser Seite und zeige bei Fehlern den korrekten Lösungsweg Schritt für Schritt.',
+  feedback: 'Gib Feedback zu dem Text auf dieser Seite: Inhalt, Verständlichkeit, Rechtschreibung und Fachbegriffe. Nenne konkrete Verbesserungen.',
+  explain: 'Erkläre die Inhalte dieser Seite einfach und verständlich, so dass man sie fürs Lernen nutzen kann. Fasse am Ende die wichtigsten Punkte in Stichpunkten zusammen.',
+} as const;
+export type Mode = keyof typeof MODES;
+
+const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, knapp und klar, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
+
+export async function askGemini(jpegBase64: string, prompt: string, signal?: AbortSignal): Promise<string> {
+  const { key, model } = getAi();
+  if (!key) throw new Error('Kein API-Key eingetragen.');
+  let r: Response;
+  try {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM }] },
+        contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: jpegBase64 } }, { text: prompt }] }],
+      }),
+    });
+  } catch (e) { if ((e as Error).name === 'AbortError') throw e; throw new Error('Keine Verbindung (offline?).'); }
+  if (!r.ok) {
+    let m = ''; try { m = (await r.json()).error?.message ?? ''; } catch { /* ignore */ }
+    if (r.status === 404) m = `Modell „${model}“ nicht gefunden. Trage unter „Einstellungen“ ein aktuelles Gemini-Modell ein. (${m})`;
+    else if (r.status === 429) m = 'Tageslimit/Rate-Limit erreicht. Später nochmal versuchen. ' + m;
+    else if (r.status === 400 && /API key/i.test(m)) m = 'API-Key ungültig. ' + m;
+    throw new Error(m || `Fehler ${r.status}`);
+  }
+  const j = await r.json();
+  const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('').trim();
+  if (!text) throw new Error(j.promptFeedback?.blockReason ? `Von der KI blockiert (${j.promptFeedback.blockReason}).` : 'Leere Antwort.');
+  return text;
+}

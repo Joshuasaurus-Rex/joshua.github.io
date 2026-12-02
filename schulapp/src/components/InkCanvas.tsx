@@ -18,7 +18,7 @@ interface Props {
   onTextAt: (x: number, y: number) => void;
 }
 
-const outline = (s: Stroke) => {
+export const outline = (s: Stroke) => {
   const o = getStroke(s.points, { size: s.size, thinning: 0.6, smoothing: 0.55, streamline: 0.4, simulatePressure: false });
   if (!o.length) return null;
   const p = new Path2D(); p.moveTo(o[0][0], o[0][1]);
@@ -26,7 +26,7 @@ const outline = (s: Stroke) => {
   p.closePath(); return p;
 };
 
-const drawShape = (g: CanvasRenderingContext2D, s: Shape) => {
+export const drawShape = (g: CanvasRenderingContext2D, s: Shape) => {
   g.strokeStyle = s.color; g.lineWidth = s.size; g.lineCap = 'round'; g.lineJoin = 'round';
   g.beginPath();
   if (s.type === 'rect') g.rect(Math.min(s.x1, s.x2), Math.min(s.y1, s.y2), Math.abs(s.x2 - s.x1), Math.abs(s.y2 - s.y1));
