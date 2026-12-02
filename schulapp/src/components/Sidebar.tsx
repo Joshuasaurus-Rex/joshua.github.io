@@ -3,9 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { Menu } from './Menu';
 import { childrenOf, descendants, flatTree } from '../lib/folders';
-import type { LearnStatus } from '../db/schema';
+import type { DocRole, LearnStatus } from '../db/schema';
 
-export interface Filter { subjectId?: number; teacherId?: number; status?: LearnStatus; folderId?: number }
+export interface Filter { subjectId?: number; teacherId?: number; status?: LearnStatus; folderId?: number; role?: DocRole }
 export type View = 'notes' | 'report';
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
 const COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308', '#a855f7', '#f97316', '#14b8a6'];
@@ -21,7 +21,7 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
   const [newFolder, setNewFolder] = useState<number | null | undefined>(undefined);   // undefined = aus, null = Wurzel, id = Unterordner
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
   const [dropOn, setDropOn] = useState<number | null>(null);
-  const activeFilters = [filter.teacherId, filter.status].filter(x => x != null).length;
+  const activeFilters = [filter.teacherId, filter.status, filter.role].filter(x => x != null).length;
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const go = (v: View, f?: Partial<Filter>) => { setView(v); if (f) setFilter({ ...filter, ...f }); if (window.innerWidth < 1024) onClose(); };
@@ -99,6 +99,8 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
           <h3 className="text-xs uppercase tracking-wider text-[var(--muted)] flex-1">Filter {activeFilters > 0 && <span className="ml-1 px-1.5 rounded-full bg-[var(--accent)] text-black">{activeFilters}</span>}</h3>
           <span className="text-[var(--muted)]">{filtersOpen ? '▾' : '▸'}</span></button>
         {filtersOpen && <>
+          <div className="text-xs text-[var(--muted)] px-1">Blatt-Typ</div>
+          <div className="flex flex-wrap gap-1.5">{([['arbeitsblatt', '📝 Arbeitsblätter'], ['loesung', '✅ Lösungen']] as const).map(([r, l]) => <button key={r} className={chip(filter.role === r)} onClick={() => go('notes', { role: filter.role === r ? undefined : r })}>{l}</button>)}</div>
           <div className="text-xs text-[var(--muted)] px-1">Lernstatus</div>
           <div className="flex flex-wrap gap-1.5">{STATUS.map(s => <button key={s} className={chip(filter.status === s)} onClick={() => go('notes', { status: filter.status === s ? undefined : s })}>{s}</button>)}</div>
           <div className="flex items-center px-1 mt-1"><span className="text-xs text-[var(--muted)] flex-1">Lehrer</span>
@@ -107,7 +109,7 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
             <button className={chip(filter.teacherId === t.id)} onClick={() => go('notes', { teacherId: filter.teacherId === t.id ? undefined : t.id })}>{t.name}</button>
             <button className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full bg-[var(--bg)] border border-[var(--line)] hidden group-hover:block" onClick={() => del('teacher', t.id!)} aria-label="Lehrer löschen">✕</button></span>)}</div>
           {adding === 'teacher' && input('Name, Enter')}
-          {activeFilters > 0 && <button className="text-sm underline text-[var(--muted)] self-start px-1" onClick={() => setFilter({ ...filter, teacherId: undefined, status: undefined })}>Filter zurücksetzen</button>}
+          {activeFilters > 0 && <button className="text-sm underline text-[var(--muted)] self-start px-1" onClick={() => setFilter({ ...filter, teacherId: undefined, status: undefined, role: undefined })}>Filter zurücksetzen</button>}
         </>}
       </section>
       <button className="lg:hidden touch-target mt-auto text-[var(--muted)]" onClick={onClose}>Schließen</button>

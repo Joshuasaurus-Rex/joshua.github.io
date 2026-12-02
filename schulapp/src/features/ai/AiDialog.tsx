@@ -13,10 +13,12 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const [cfg, setCfg] = useState(getAi());
   const [setup, setSetup] = useState(!cfg.key);
   const allDocs = useLiveQuery(() => db.docs.orderBy('updatedAt').reverse().toArray(), []) ?? [];
-  const [taskDoc, setTaskDoc] = useState<number | ''>(''); const [taskFrom, setTaskFrom] = useState(1); const [taskTo, setTaskTo] = useState(1);
+  const [taskDoc, setTaskDoc] = useState<number | ''>(doc.role === 'loesung' && doc.pairId ? doc.pairId : ''); const [taskFrom, setTaskFrom] = useState(1); const [taskTo, setTaskTo] = useState(1);
   const [ownTo, setOwnTo] = useState(page.index + 1);        // meine Lösungen: von dieser Seite bis ownTo
   const ownDocPages = useLiveQuery(() => db.pages.where('docId').equals(doc.id!).sortBy('index'), [doc.id]) ?? [];
   const taskDocRec = allDocs.find(d => d.id === taskDoc);
+  const autoPair = useRef(doc.role === 'loesung' && !!doc.pairId);
+  useEffect(() => { if (autoPair.current && taskDocRec) { autoPair.current = false; setTaskTo(Math.min(taskDocRec.pageCount, 8)); } }, [taskDocRec]);
   const [models, setModels] = useState<string[]>([]);
   const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
   useEffect(() => { if (getAi().key) listModels(getAi().key).then(l => { setModels(l); const cur = getAi().model; if (l.length && !l.includes(cur)) { setAi(getAi().key, l[0]); setCfg(getAi()); } }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,7 +54,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
       const t1 = performance.now(); setInfo('Warte auf die KI…');
       const prompt = prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${doc.title}.`;
       let first = true;
-      setAnswer(await askGemini(imgs, prompt, ac.current.signal, t => { setAnswer(t); if (first) { first = false; setInfo(`Bilder: ${((t1 - t0) / 1000).toFixed(1)} s · erste Antwort nach ${((performance.now() - t1) / 1000).toFixed(1)} s (${cfg.model})`); } }));
+      setAnswer(await askGemini(imgs, prompt, ac.current.signal, t => { setAnswer(t); if (first) { first = false; setInfo(`Bilder: ${((t1 - t0) / 1000).toFixed(1)} s · erste Antwort nach ${((performance.now() - t1) / 1000).toFixed(1)} s (${cfg.model})`); } }, (sec, n) => setInfo(`Gemini ist gerade überlastet – neuer Versuch ${n}/3 in ${sec} s…`)));
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -109,7 +111,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             <div className="flex gap-2">
               <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { setTaskDoc(e.target.value ? +e.target.value : ''); setTaskFrom(1); setTaskTo(1); }}>
                 <option value="">– auf denselben Seiten wie meine Lösungen –</option>
-                {allDocs.map(d => <option key={d.id} value={d.id}>{d.kind === 'pdf' ? '📄' : '✏️'} {d.title}</option>)}
+                {allDocs.map(d => <option key={d.id} value={d.id}>{d.kind === 'pdf' ? '📄' : '✏️'} {d.role === 'arbeitsblatt' ? '📝 ' : ''}{d.title}</option>)}
               </select>
             </div>
             {taskDocRec && <div className="flex items-center gap-2 flex-wrap">Seite

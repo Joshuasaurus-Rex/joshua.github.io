@@ -10,8 +10,11 @@ export interface Subject extends Syncable { id?: number; name: string; color: st
 export interface Teacher extends Syncable { id?: number; name: string }
 
 /** Eine Notiz oder ein PDF – gemeinsame Metadaten für Filter & Suche. */
+export type DocRole = 'arbeitsblatt' | 'loesung';
 export interface Doc extends Syncable {
   id?: number;
+  role?: DocRole;      // Arbeitsblatt (Aufgaben) oder Lösungsblatt (meine Lösungen)
+  pairId?: number;     // Lösungsblatt → zugehöriges Arbeitsblatt
   kind: DocKind;
   title: string;
   folderId: number | null;
