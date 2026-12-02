@@ -1,0 +1,49 @@
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { getStroke } from 'perfect-freehand';
+import { db } from '../../db/db';
+import type { Doc, Page, Shape } from '../../db/schema';
+
+const col = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16); return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
+const svgPath = (pts: number[][]) => pts.length ? 'M' + pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z' : '';
+
+/** Erzeugt ein PDF (Original + handschriftliche Notizen als Vektoren; bei Notizen eine A4-Seite je Seite). */
+export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
+  let out: PDFDocument;
+  if (doc.kind === 'pdf' && doc.pdfBlobId) out = await PDFDocument.load(await (await db.blobs.get(doc.pdfBlobId))!.data.arrayBuffer());
+  else { out = await PDFDocument.create(); for (let i = 0; i < pages.length; i++) out.addPage([595.28, 841.89]); }
+  const font = await out.embedFont(StandardFonts.Helvetica);
+
+  pages.forEach((p, i) => {
+    const page = out.getPage(i), { width: W, height: H } = page.getSize();
+    const lw = p.w ?? 1240, lh = p.h ?? 1754;
+    const k = W / lw;                                          // logisch → PDF-Punkte
+    const X = (x: number) => x * k, Y = (y: number) => H - y * (H / lh);
+
+    for (const s of p.strokes) {
+      const o = getStroke(s.points, { size: s.size, thinning: 0.6, smoothing: 0.55, streamline: 0.4, simulatePressure: false });
+      page.drawSvgPath(svgPath(o), { x: 0, y: H, scale: k, color: col(s.color), opacity: s.tool === 'highlighter' ? 0.35 : 1, borderWidth: 0 });
+    }
+    for (const s of p.shapes as Shape[]) drawShape(page, s, X, Y, k);
+    for (const t of p.textBoxes) {
+      const safe = t.text.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?'); // Helvetica = WinAnsi
+      page.drawText(safe, { x: X(t.x), y: Y(t.y) - t.size * k, size: t.size * k, font, color: col(t.color), maxWidth: t.w * k, lineHeight: t.size * k * 1.4 });
+    }
+  });
+  const bytes = await out.save();
+  return new Blob([bytes as BlobPart], { type: 'application/pdf' });
+}
+
+function drawShape(page: ReturnType<PDFDocument['getPage']>, s: Shape, X: (n: number) => number, Y: (n: number) => number, k: number) {
+  const o = { color: col(s.color), thickness: s.size * k };
+  const line = (x1: number, y1: number, x2: number, y2: number) => page.drawLine({ start: { x: X(x1), y: Y(y1) }, end: { x: X(x2), y: Y(y2) }, ...o, lineCap: 1 });
+  if (s.type === 'rect') page.drawRectangle({ x: X(Math.min(s.x1, s.x2)), y: Y(Math.max(s.y1, s.y2)), width: Math.abs(s.x2 - s.x1) * k, height: Math.abs(s.y2 - s.y1) * k, borderColor: o.color, borderWidth: o.thickness });
+  else if (s.type === 'ellipse') page.drawEllipse({ x: X((s.x1 + s.x2) / 2), y: Y((s.y1 + s.y2) / 2), xScale: Math.abs(s.x2 - s.x1) * k / 2, yScale: Math.abs(s.y2 - s.y1) * k / 2, borderColor: o.color, borderWidth: o.thickness });
+  else {
+    line(s.x1, s.y1, s.x2, s.y2);
+    if (s.type === 'arrow') { const a = Math.atan2(s.y2 - s.y1, s.x2 - s.x1), h = 12 + s.size * 2; for (const d of [-0.5, 0.5]) line(s.x2, s.y2, s.x2 - h * Math.cos(a + d), s.y2 - h * Math.sin(a + d)); }
+  }
+}
+
+export const download = (blob: Blob, name: string) => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
