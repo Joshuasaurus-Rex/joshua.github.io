@@ -12,6 +12,16 @@ export const MODES = {
 } as const;
 export type Mode = keyof typeof MODES;
 
+/** Aufgabenart: steuert, nach welchen Regeln bewertet wird */
+export const KINDS = {
+  auto: { label: '🔎 Automatisch', text: 'Erkenne die Aufgabenart bei jeder Aufgabe selbst (Rechnen, Lückentext, Kurzantwort, Sprachaufgabe, Ankreuzen, Zuordnen …) und bewerte jeweils nach den passenden Regeln.' },
+  math: { label: '🧮 Rechnen / Physik', text: 'Es sind Rechenaufgaben (Mathe, Physik, Technik, Wirtschaft). Zahlen und Einheiten genau prüfen; Rundung im Rahmen der Aufgabe ist kein Fehler. Rechne jede Aufgabe selbst nach.' },
+  gaps: { label: '✏ Lücken / Antworten', text: 'Es sind Lückentexte, Kurzantworten, Ankreuz- oder Zuordnungsaufgaben. Bewerte pro Lücke bzw. Antwort. Fachlich gleichwertige Antworten und kleine Schreibfehler sind okay, solange der Fachbegriff stimmt.' },
+  lang: { label: '🌍 Sprachen / Sätze', text: 'Es sind Sprachaufgaben (Englisch, Deutsch o. ä.: Übersetzen, Sätze bilden, Grammatik, Vokabeln). Es gibt oft MEHRERE richtige Formulierungen: Ein Satz ist ✅, wenn er grammatisch, orthografisch und inhaltlich korrekt ist – auch wenn er anders lautet als deine eigene Lösung. ❌ nur bei Grammatik-, Rechtschreib-, Vokabel- oder Inhaltsfehlern. Bei ❌: „Satz 2: ❌ – Ich lese: „<mein Satz>“; besser: „<korrigierter Satz>“ (Grund in wenigen Wörtern, z. B. Zeitform, Wortstellung, falsches Wort)“. Stilistische Alternativen nur erwähnen, wenn danach gefragt wird.' },
+  text: { label: '📝 Text / Aufsatz', text: 'Es ist ein zusammenhängender Text (Aufsatz, Bericht, Erörterung, Zusammenfassung). Gib kurzes, konkretes Feedback: Inhalt, Aufbau, Sprache, Rechtschreibung/Grammatik – jeweils nur die 3 wichtigsten Punkte, mit Beispielstelle. Kein ✅/❌ pro Aufgabe nötig.' },
+} as const;
+export type Kind = keyof typeof KINDS;
+
 const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, so kurz wie möglich und ohne Floskeln, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
 
 export async function askGemini(images: string[], prompt: string, signal?: AbortSignal, onText?: (t: string) => void, onRetry?: (sec: number, n: number) => void): Promise<string> {
