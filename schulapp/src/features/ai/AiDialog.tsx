@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/db';
 import type { Doc, Page, PageContent } from '../../db/schema';
 import { renderPageJpeg } from './render';
 import { askGemini, DEFAULT_MODEL, getAi, listModels, MODES, setAi, type Mode } from './gemini';
@@ -10,6 +12,9 @@ const LABEL: Record<Mode, string> = { check: '✔ Ergebnisse prüfen', solution:
 export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page; content: PageContent; onClose: () => void }) {
   const [cfg, setCfg] = useState(getAi());
   const [setup, setSetup] = useState(!cfg.key);
+  const allDocs = useLiveQuery(() => db.docs.orderBy('updatedAt').reverse().toArray(), []) ?? [];
+  const [taskDoc, setTaskDoc] = useState<number | ''>(''); const [taskPage, setTaskPage] = useState(1);
+  const taskDocRec = allDocs.find(d => d.id === taskDoc);
   const [models, setModels] = useState<string[]>([]);
   const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
   const [mode, setMode] = useState<Mode>('check');
@@ -19,40 +24,52 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const ac = useRef<AbortController | null>(null);
   useEffect(() => () => ac.current?.abort(), []);
 
+  /** Bilder in Reihenfolge: [Aufgabenblatt?, aktuelle Seite] */
+  const buildImages = async () => {
+    const imgs: string[] = [];
+    if (taskDocRec) {
+      const tp = await db.pages.where('docId').equals(taskDocRec.id!).and(x => x.index === taskPage - 1).first();
+      if (!tp) throw new Error('Aufgabenblatt: Seite nicht gefunden.');
+      imgs.push(await renderPageJpeg(taskDocRec, tp, { strokes: tp.strokes, shapes: tp.shapes, textBoxes: tp.textBoxes, images: tp.images ?? [] }));
+    }
+    imgs.push(await renderPageJpeg(doc, page, content));
+    return imgs;
+  };
+  const prefix = () => taskDocRec ? 'Du bekommst zwei Bilder. Bild 1 ist das Aufgabenblatt (die Aufgaben). Bild 2 ist meine handschriftliche Bearbeitung dazu. Beurteile meine Lösungen zu den Aufgaben von Bild 1. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n' : '';
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); ac.current = new AbortController();
     try {
-      const img = await renderPageJpeg(doc, page, content);
-      const prompt = MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nFach: ${doc.title}.`;
-      setAnswer(await askGemini(img, prompt, ac.current.signal));
+      const imgs = await buildImages();
+      const prompt = prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${doc.title}.`;
+      setAnswer(await askGemini(imgs, prompt, ac.current.signal));
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
-  const promptText = () => MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '');
+  const promptText = () => prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '');
   const [note, setNote] = useState('');
   /** Seite als Bild an die Gemini-App/Website geben (nutzt dein Gemini-Abo statt API-Key) */
   const sendApp = async () => {
     setBusy(true); setErr(''); setNote('');
     try {
-      const b64 = await renderPageJpeg(doc, page, content);
-      const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
-      const name = `${doc.title.replace(/[\\/:*?"<>|]/g, '_')}-S${page.index + 1}.jpg`;
-      const file = new File([bytes], name, { type: 'image/jpeg' });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], text: promptText() });
+      const imgs = await buildImages();
+      const files = imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))], `${imgs.length > 1 ? (i === 0 ? 'Aufgaben' : 'Loesungen') : doc.title.replace(/[\\/:*?"<>|]/g, '_')}.jpg`, { type: 'image/jpeg' }));
+      const file = files[0];
+      if (navigator.canShare?.({ files })) {
+        await navigator.share({ files, text: promptText() });
         setNote('Im Teilen-Menü die Gemini-App wählen. Die Frage ist schon als Text dabei.');
       } else {
         let copied = false;
         try {
+          if (files.length > 1) throw new Error('mehrere Bilder → Download');
           const bmp = await createImageBitmap(file), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
           cv.getContext('2d')!.drawImage(bmp, 0, 0);
           const png = await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png'));
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); copied = true;
         } catch { /* Zwischenablage nicht verfügbar → Download */ }
-        if (!copied) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+        if (!copied) for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
         if (!copied) await navigator.clipboard.writeText(promptText()).catch(() => {});
         window.open('https://gemini.google.com/app', '_blank', 'noopener');
-        setNote(copied ? 'Bild ist in der Zwischenablage. In Gemini zuerst Strg+V (Bild einfügen). Danach hier „📋 Frage kopieren“ und ebenfalls einfügen.' : 'Bild wurde heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen. Die Frage ist in der Zwischenablage (Strg+V).');
+        setNote(copied ? 'Bild ist in der Zwischenablage. In Gemini zuerst Strg+V (Bild einfügen). Danach hier „📋 Frage kopieren“ und ebenfalls einfügen.' : 'Bild(er) heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen (erst Aufgaben, dann Lösungen). Die Frage ist in der Zwischenablage (Strg+V).');
       }
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
@@ -74,6 +91,17 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
           <div className="flex gap-2"><button className={`${btn} bg-[var(--accent)] !text-black`} disabled={cfg.key.trim().length < 20} onClick={() => { setAi(cfg.key, cfg.model); setCfg(getAi()); setSetup(false); }}>Speichern</button>
             {getAi().key && <button className={btn} onClick={() => { setCfg(getAi()); setSetup(false); }}>Abbrechen</button>}</div>
         </div> : <>
+          <div className="rounded-xl bg-[var(--surface)] p-3 flex flex-col gap-2 text-sm">
+            <div><b>Diese Seite</b> = meine Lösungen. Wo stehen die <b>Aufgaben</b>?</div>
+            <div className="flex gap-2">
+              <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { setTaskDoc(e.target.value ? +e.target.value : ''); setTaskPage(1); }}>
+                <option value="">– Aufgaben stehen auf dieser Seite –</option>
+                {allDocs.map(d => <option key={d.id} value={d.id}>{d.kind === 'pdf' ? '📄' : '✏️'} {d.title}</option>)}
+              </select>
+              {taskDocRec && <select className={`${inp} !bg-[var(--bg)] !w-28`} value={taskPage} onChange={e => setTaskPage(+e.target.value)}>
+                {Array.from({ length: taskDocRec.pageCount }, (_, i) => <option key={i} value={i + 1}>Seite {i + 1}</option>)}</select>}
+            </div>
+          </div>
           <div className="flex flex-wrap gap-2">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className={`${btn} text-sm ${mode === m ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => setMode(m)}>{LABEL[m]}</button>)}</div>
           <input className={inp} placeholder="Optional: eigene Frage, z. B. „Nur Aufgabe 3 prüfen“" value={extra} onChange={e => setExtra(e.target.value)} onKeyDown={e => e.key === 'Enter' && !busy && run()} />
           <div className="flex gap-2 items-center">
