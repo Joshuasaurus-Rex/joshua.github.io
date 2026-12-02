@@ -29,6 +29,7 @@ export function SyncDialog({ onClose }: { onClose: () => void }) {
           <div>Status: <b>{label}</b>{st.error && <span className="text-red-500"> – {st.error}</span>}</div>
           <div>Letzter Abgleich: {when(st.last)}</div>
           <div className="flex gap-2 flex-wrap"><button className={`${btn} bg-[var(--accent)] !text-black`} disabled={st.status === 'syncing'} onClick={() => syncNow()}>🔄 Jetzt abgleichen</button>
+            <button className={btn} onClick={() => { const c = getCfg(); if (!c) return; const link = location.origin + location.pathname + '#sync=' + btoa(unescape(encodeURIComponent(JSON.stringify(c)))); navigator.clipboard.writeText(link).then(() => setMsg('✅ Link kopiert. Schick ihn dir z. B. per WhatsApp und öffne ihn auf dem anderen Gerät – URL und Key sind dann schon eingetragen. (Passwort bleibt geheim, das tippst du selbst ein.)')); }}>🔗 Link fürs andere Gerät</button>
             <button className={btn} onClick={() => { signOut(); useSync.getState().set({ status: 'off' }); force(n => n + 1); }}>Abmelden</button></div>
         </div>}
 
