@@ -49,16 +49,32 @@ export function buildPrompt(o: { mode: Mode; kind: Kind; extra?: string; subject
   return filledText + prefix + MODES[mode] + kindText + (extra?.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${title}.`;
 }
 
-/** Mehrere Seiten → EIN PDF (jede Seite bleibt in voller Auflösung; Gemini liest PDFs seitenweise). Oben pro Seite ein beschrifteter Balken. */
-async function makePdf(imgs: string[], nTask: number, name: string): Promise<File> {
+/** Für die PDF-Standardschrift (WinAnsi) unlesbare Zeichen ersetzen/entfernen */
+const winAnsi = (t: string) => t.replace(/[✅✔]/g, 'richtig').replace(/❌/g, 'falsch').replace(/❓/g, 'unsicher').replace(/➖/g, '-').replace(/[^\n\x20-\x7E\u00A0-\u00FF\u201E\u201C\u201D\u2018\u2019\u2013\u2014\u2026\u20AC]/g, '');
+
+/** Seiten → EIN PDF (jede Seite bleibt in voller Auflösung; Gemini liest PDFs seitenweise). Seite 1 = Auftrag/Frage (die Gemini-App verwirft beim Teilen sonst den Text), danach pro Seite ein beschrifteter Balken. */
+async function makePdf(imgs: string[], nTask: number, name: string, promptText: string): Promise<File> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
-  const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.HelveticaBold), W = 595, bar = 22;
+  const pdf = await PDFDocument.create(), bold = await pdf.embedFont(StandardFonts.HelveticaBold), font = await pdf.embedFont(StandardFonts.Helvetica), W = 595, bar = 22;
+  // Auftragsseite(n)
+  const size = 11, lh = 15, mx = 40, maxW = W - 2 * mx;
+  const lines: string[] = [];
+  for (const para of winAnsi(promptText).split('\n')) {
+    let line = '';
+    for (const word of para.split(' ')) { const t = line ? line + ' ' + word : word; if (line && font.widthOfTextAtSize(t, size) > maxW) { lines.push(line); line = word; } else line = t; }
+    lines.push(line);
+  }
+  let pg = pdf.addPage([W, 842]), y = 842 - 60;
+  pg.drawText('AUFTRAG AN GEMINI (zuerst lesen)', { x: mx, y: 842 - 40, size: 15, font: bold, color: rgb(0.1, 0.1, 0.1) });
+  pg.drawText('Diese Seite ist die Aufgabenstellung an dich. Die folgenden Seiten sind das Material.', { x: mx, y, size: 10, font, color: rgb(0.4, 0.4, 0.4) }); y -= 28;
+  for (const ln of lines) { if (y < 50) { pg = pdf.addPage([W, 842]); y = 842 - 50; } pg.drawText(ln, { x: mx, y, size, font, color: rgb(0, 0, 0) }); y -= lh; }
+  // Materialseiten
   for (let i = 0; i < imgs.length; i++) {
     const im = await pdf.embedJpg(Uint8Array.from(atob(imgs[i]), ch => ch.charCodeAt(0))), h = (im.height * W) / im.width;
-    const pg = pdf.addPage([W, h + bar]);
-    pg.drawImage(im, { x: 0, y: 0, width: W, height: h });
-    pg.drawRectangle({ x: 0, y: h, width: W, height: bar, color: i < nTask ? rgb(0.11, 0.31, 0.85) : rgb(0.08, 0.5, 0.24) });
-    pg.drawText(i < nTask ? `AUFGABENBLATT - Seite ${i + 1}` : `MEINE LÖSUNGEN - Seite ${i - nTask + 1}`, { x: 8, y: h + 7, size: 11, font, color: rgb(1, 1, 1) });
+    const p2 = pdf.addPage([W, h + bar]);
+    p2.drawImage(im, { x: 0, y: 0, width: W, height: h });
+    p2.drawRectangle({ x: 0, y: h, width: W, height: bar, color: nTask === 0 ? rgb(0.35, 0.35, 0.4) : i < nTask ? rgb(0.11, 0.31, 0.85) : rgb(0.08, 0.5, 0.24) });
+    p2.drawText(nTask === 0 ? `MATERIAL - Seite ${i + 1}` : i < nTask ? `AUFGABENBLATT - Seite ${i + 1}` : `MEINE LÖSUNGEN - Seite ${i - nTask + 1}`, { x: 8, y: h + 7, size: 11, font: bold, color: rgb(1, 1, 1) });
   }
   return new File([(await pdf.save()) as BlobPart], `${name}.pdf`, { type: 'application/pdf' });
 }
@@ -69,12 +85,14 @@ const download = (f: File | Blob, name: string) => { const a = document.createEl
 export async function sendToGeminiApp(plan: Plan, title: string, promptText: string): Promise<string> {
   const { imgs, nTask } = plan, safe = title.replace(/[\\/:*?"<>|]/g, '_');
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
-  const multi = imgs.length > 1;
-  const file = multi ? await makePdf(imgs, nTask, safe) : new File([Uint8Array.from(atob(imgs[0]), ch => ch.charCodeAt(0))], `${safe}.jpg`, { type: 'image/jpeg' });
-  const dim = `${multi ? `PDF mit ${imgs.length} Seiten` : 'Bild'}, ${Math.round(file.size / 1024)} KB`;
+  // Handy/Tablet: immer PDF mit Auftragsseite (Text geht beim Teilen sonst verloren); PC: mehrere Seiten → PDF, eine Seite → Bild
+  const multi = imgs.length > 1 || mobile;
+  const file = multi ? await makePdf(imgs, nTask, safe, promptText) : new File([Uint8Array.from(atob(imgs[0]), ch => ch.charCodeAt(0))], `${safe}.jpg`, { type: 'image/jpeg' });
+  const dim = `${multi ? `PDF mit ${imgs.length} Seite(n) + Auftragsseite` : 'Bild'}, ${Math.round(file.size / 1024)} KB`;
   if (mobile && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], text: promptText });
-    return `Gesendet: ${dim}. Im Teilen-Menü die Gemini-App wählen. Die Frage ist als Text dabei – fehlt sie, im 🤖-Dialog „📋 Frage kopieren“ und einfügen.`;
+    await navigator.clipboard.writeText(promptText).catch(() => {});
+    await navigator.share({ files: [file], text: 'Bearbeite den Auftrag auf Seite 1 des PDFs.' });
+    return `Gesendet: ${dim}. Im Teilen-Menü die Gemini-App wählen und dort schreiben: „Bearbeite den Auftrag auf Seite 1“. Die ganze Frage steht auch im PDF (Seite 1) und liegt in der Zwischenablage.`;
   }
   let note: string;
   if (multi) {   // PC: PDF lässt sich nicht in die Zwischenablage legen → Download
