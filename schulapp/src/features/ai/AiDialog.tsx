@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import type { Doc, Page, PageContent } from '../../db/schema';
 import { renderPageJpeg } from './render';
-import { askGemini, DEFAULT_MODEL, getAi, listModels, MODES, setAi, type Mode } from './gemini';
+import { askGemini, DEFAULT_MODEL, getAi, listModels, MODES, KINDS, setAi, type Kind, type Mode } from './gemini';
 
 const inp = 'touch-target w-full px-3 rounded-xl bg-[var(--surface)] outline-none';
 const btn = 'touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50';
@@ -23,6 +23,8 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
   useEffect(() => { if (getAi().key) listModels(getAi().key).then(l => { setModels(l); const cur = getAi().model; if (l.length && !l.includes(cur)) { setAi(getAi().key, l[0]); setCfg(getAi()); } }).catch(() => {}); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>('check');
+  const [kind, setKind] = useState<Kind>((localStorage.getItem('ai.kind') as Kind) in KINDS ? (localStorage.getItem('ai.kind') as Kind) : 'auto');
+  const subject = useLiveQuery(() => (doc.subjectId ? db.subjects.get(doc.subjectId) : undefined), [doc.subjectId]);
   const [extra, setExtra] = useState('');
   const [busy, setBusy] = useState(false); const [note, setNote] = useState(''); const [info, setInfo] = useState('');
   const [answer, setAnswer] = useState(''); const [err, setErr] = useState('');
@@ -43,6 +45,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
     if (imgs.length > 8) throw new Error('Maximal 8 Seiten auf einmal.');
     return imgs;
   };
+  const kindText = () => (mode === 'check' || mode === 'solution' ? `\n\nAufgabenart (hat Vorrang vor dem Zeilenformat oben, falls es sich widerspricht): ${KINDS[kind].text}` : '') + (subject ? `\n\nFach: ${subject.name}.` : '');
   const prefix = () => taskDocRec
     ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n`
     : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
@@ -52,13 +55,13 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
       const t0 = performance.now(); setInfo('Bilder werden erstellt…');
       const imgs = await buildImages();
       const t1 = performance.now(); setInfo('Warte auf die KI…');
-      const prompt = prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${doc.title}.`;
+      const prompt = prefix() + MODES[mode] + kindText() + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${doc.title}.`;
       let first = true;
       setAnswer(await askGemini(imgs, prompt, ac.current.signal, t => { setAnswer(t); if (first) { first = false; setInfo(`Bilder: ${((t1 - t0) / 1000).toFixed(1)} s · erste Antwort nach ${((performance.now() - t1) / 1000).toFixed(1)} s (${cfg.model})`); } }, (sec, n) => setInfo(`Gemini ist gerade überlastet – neuer Versuch ${n}/3 in ${sec} s…`)));
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
-  const promptText = () => prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '');
+  const promptText = () => prefix() + MODES[mode] + kindText() + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '');
   /** Seite als Bild an die Gemini-App/Website geben (nutzt dein Gemini-Abo statt API-Key) */
   const sendApp = async () => {
     setBusy(true); setErr(''); setNote('');
@@ -124,6 +127,8 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             {models.length ? <select className={`${inp} !w-auto flex-1`} value={cfg.model} onChange={e => { setAi(cfg.key, e.target.value); setCfg(getAi()); }}>{models.map(m => <option key={m}>{m}</option>)}</select>
               : <span className="flex-1">{cfg.model} <span className="text-[var(--muted)]">(Liste wird geladen…)</span></span>}</label>
           <div className="flex flex-wrap gap-2">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className={`${btn} text-sm ${mode === m ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => setMode(m)}>{LABEL[m]}</button>)}</div>
+          {(mode === 'check' || mode === 'solution') && <div className="flex flex-wrap gap-1.5 items-center text-sm"><span className="text-[var(--muted)]">Aufgabenart</span>
+            {(Object.keys(KINDS) as Kind[]).map(k => <button key={k} className={`touch-target px-3 rounded-xl text-sm bg-[var(--surface)] ${kind === k ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => { setKind(k); localStorage.setItem('ai.kind', k); }}>{KINDS[k].label}</button>)}</div>}
           <input className={inp} placeholder="Optional: eigene Frage, z. B. „Nur Aufgabe 3 prüfen“" value={extra} onChange={e => setExtra(e.target.value)} onKeyDown={e => e.key === 'Enter' && !busy && run()} />
           <div className="flex gap-2 items-center">
             <button className={`${btn} bg-[var(--accent)] !text-black`} disabled={busy} onClick={run}>{busy ? 'Prüfe…' : '🤖 Prüfen'}</button>
