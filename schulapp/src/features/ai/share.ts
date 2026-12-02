@@ -9,6 +9,9 @@ export const loadPrefs = (): { mode: Mode; kind: Kind } => {
 };
 export const savePrefs = (p: Partial<{ mode: Mode; kind: Kind }>) => { if (p.mode) localStorage.setItem('ai.mode', p.mode); if (p.kind) localStorage.setItem('ai.kind', p.kind); };
 
+export const getOpenWeb = () => localStorage.getItem('ai.openWeb') !== '0';
+export const setOpenWeb = (v: boolean) => localStorage.setItem('ai.openWeb', v ? '1' : '0');
+
 export interface Plan { imgs: string[]; nTask: number; nOwn: number }
 const asContent = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 
@@ -34,7 +37,7 @@ export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts
 export function buildPrompt(o: { mode: Mode; kind: Kind; extra?: string; subject?: string; title: string; plan: Plan }): string {
   const { mode, kind, extra, subject, title, plan: { nTask, nOwn } } = o;
   const prefix = nTask
-    ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n`
+    ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten. (Falls die Seiten als EIN Bild untereinander kommen, sind sie durch beschriftete Balken „AUFGABENBLATT“ bzw. „MEINE LÖSUNGEN“ getrennt.)\n\n`
     : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
   const kindText = (mode === 'check' || mode === 'solution' ? `\n\nAufgabenart (hat Vorrang vor dem Zeilenformat oben, falls es sich widerspricht): ${KINDS[kind].text}` : '') + (subject ? `\n\nFach: ${subject}.` : '');
   return prefix + MODES[mode] + kindText + (extra?.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${title}.`;
@@ -53,14 +56,23 @@ export async function sendToGeminiApp(plan: Plan, title: string, promptText: str
   }
   let copied = false;
   try {
-    if (files.length > 1) throw new Error('mehrere Bilder → Download');
-    const bmp = await createImageBitmap(files[0]), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
-    cv.getContext('2d')!.drawImage(bmp, 0, 0);
+    // Mehrere Seiten → ein Bild untereinander (mit Balken-Beschriftung), damit ein einziges Strg+V reicht
+    const bmps = await Promise.all(files.map(f => createImageBitmap(f)));
+    const bar = bmps.length > 1 ? 56 : 0, W = Math.max(...bmps.map(b => b.width)), H = bmps.reduce((h, b) => h + b.height + bar, 0);
+    if (H > 16000) throw new Error('zu groß → Download');
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    let y = 0;
+    bmps.forEach((b, i) => {
+      if (bar) { g.fillStyle = i < nTask ? '#1d4ed8' : '#15803d'; g.fillRect(0, y, W, bar); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textBaseline = 'middle';
+        g.fillText(i < nTask ? `AUFGABENBLATT – Seite ${i + 1}` : `MEINE LÖSUNGEN – Seite ${i - nTask + 1}`, 20, y + bar / 2); y += bar; }
+      g.drawImage(b, 0, y); y += b.height; b.close();
+    });
     const png = await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png'));
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); copied = true;
   } catch { /* Zwischenablage nicht verfügbar → Download */ }
   if (!copied) { for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } await navigator.clipboard.writeText(promptText).catch(() => {}); }
-  window.open('https://gemini.google.com/app', '_blank', 'noopener');
-  return copied ? 'Bild ist in der Zwischenablage. In Gemini zuerst Strg+V (Bild einfügen). Danach „📋 Frage kopieren“ und ebenfalls einfügen.'
+  if (getOpenWeb()) window.open('https://gemini.google.com/app', '_blank', 'noopener');
+  return copied ? `${files.length > 1 ? 'Alle Seiten sind als EIN Bild' : 'Das Bild ist'} in der Zwischenablage. In Gemini (App oder Website) zuerst Strg+V. Danach „📋 Frage kopieren“ und ebenfalls einfügen.`
     : 'Bild(er) heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen (erst Aufgaben, dann Lösungen). Die Frage ist in der Zwischenablage (Strg+V).';
 }
