@@ -7,6 +7,7 @@ import { Editor } from './features/notes/Editor';
 import { ReportView } from './features/report/ReportView';
 import { SearchPalette } from './features/search/SearchPalette';
 import { SyncDialog } from './features/sync/SyncDialog';
+import { setCfg } from './features/sync/cloud';
 import { startAutoSync, useSync } from './features/sync/engine';
 import { BackupDialog } from './features/backup/BackupDialog';
 import { lastBackup } from './features/backup/backup';
@@ -28,7 +29,13 @@ export default function App() {
   const openDoc = (id: number, page?: number) => { setView('notes'); setDocId(id); setTargetPage(page ?? null); };
   const [scan, setScan] = useState(false);
   const [backup, setBackup] = useState(false);
-  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(() => {
+    const m = location.hash.match(/^#sync=(.+)$/);
+    if (!m) return false;
+    try { const c = JSON.parse(decodeURIComponent(escape(atob(m[1])))); if (c.url && c.key) setCfg(c); } catch { /* ungültiger Link */ }
+    history.replaceState(null, '', location.pathname + location.search);
+    return true;
+  });
   const sync = useSync();
   useEffect(() => startAutoSync(), []);
   const [search, setSearch] = useState(false);

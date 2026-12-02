@@ -13,7 +13,8 @@ export function SyncDialog({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState(getSession()?.email ?? ''); const [pw, setPw] = useState('');
   const [, force] = useState(0); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [guide, setGuide] = useState(!getCfg());
   const ses = getSession(), configured = !!getCfg();
-  const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { await f(); } catch (e) { setMsg('❌ ' + (e as Error).message); } finally { setBusy(false); force(n => n + 1); } };
+  const cfgOk = /^https?:\/\//.test(cfg.url.trim()) && cfg.key.trim().length >= 20;
+  const run = async (f: () => Promise<void>) => { setBusy(true); setMsg(''); try { if (!configured || cfg.url.trim() !== getCfg()?.url || cfg.key.trim() !== getCfg()?.key) { if (!cfgOk) throw new Error('Bitte zuerst Project-URL und Key unter „Einrichtung“ eintragen.'); setCfg(cfg); } await f(); } catch (e) { setMsg('❌ ' + (e as Error).message); } finally { setBusy(false); force(n => n + 1); } };
   const saveCfg = () => { if (!/^https?:\/\//.test(cfg.url) || cfg.key.length < 20) return setMsg('❌ Bitte gültige Project-URL und anon/public-Key eintragen.'); setCfg(cfg); setMsg('✅ Gespeichert. Jetzt anmelden.'); force(n => n + 1); };
   const label = { off: 'Nicht verbunden', idle: 'Bereit', syncing: 'Gleiche ab…', ok: 'Alles abgeglichen ✅', offline: 'Offline – wird später abgeglichen', error: 'Fehler' }[st.status];
 
@@ -28,14 +29,16 @@ export function SyncDialog({ onClose }: { onClose: () => void }) {
           <div>Status: <b>{label}</b>{st.error && <span className="text-red-500"> – {st.error}</span>}</div>
           <div>Letzter Abgleich: {when(st.last)}</div>
           <div className="flex gap-2 flex-wrap"><button className={`${btn} bg-[var(--accent)] !text-black`} disabled={st.status === 'syncing'} onClick={() => syncNow()}>🔄 Jetzt abgleichen</button>
+            <button className={btn} onClick={() => { const c = getCfg(); if (!c) return; const link = location.origin + location.pathname + '#sync=' + btoa(unescape(encodeURIComponent(JSON.stringify(c)))); navigator.clipboard.writeText(link).then(() => setMsg('✅ Link kopiert. Schick ihn dir z. B. per WhatsApp und öffne ihn auf dem anderen Gerät – URL und Key sind dann schon eingetragen. (Passwort bleibt geheim, das tippst du selbst ein.)')); }}>🔗 Link fürs andere Gerät</button>
             <button className={btn} onClick={() => { signOut(); useSync.getState().set({ status: 'off' }); force(n => n + 1); }}>Abmelden</button></div>
         </div>}
 
-        {configured && !ses && <div className="flex flex-col gap-2">
+        {!ses && <div className="flex flex-col gap-2">
           <input className={inp} type="email" placeholder="E-Mail" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
           <input className={inp} type="password" placeholder="Passwort (mind. 6 Zeichen)" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
           <div className="flex gap-2 flex-wrap">
-            <button className={`${btn} bg-[var(--accent)] !text-black`} disabled={busy || !email || !pw} onClick={() => run(async () => { await signIn(email, pw); setMsg('✅ Angemeldet.'); syncNow(); })}>Anmelden</button>
+            <button className={`${btn} bg-[var(--accent)] !text-black`} disabled={busy || !email || !pw}
+ onClick={() => run(async () => { await signIn(email, pw); setMsg('✅ Angemeldet.'); syncNow(); })}>Anmelden</button>
             <button className={btn} disabled={busy || !email || pw.length < 6} onClick={() => run(async () => { const ok = await signUp(email, pw); setMsg(ok ? '✅ Konto erstellt und angemeldet.' : '📧 Bestätigungs-Mail wurde gesendet. Link öffnen, dann hier anmelden.'); if (ok) syncNow(); })}>Konto erstellen</button>
           </div>
         </div>}
