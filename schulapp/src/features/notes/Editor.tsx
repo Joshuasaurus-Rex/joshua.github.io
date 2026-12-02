@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
-import type { LearnStatus, Page, PageContent, Paper } from '../../db/schema';
+import type { DocRole, LearnStatus, Page, PageContent, Paper } from '../../db/schema';
 import { InkCanvas, LH, LW, type Tool } from '../../components/InkCanvas';
 import { PaperBackground } from '../../components/PaperBackground';
 import { Toolbar } from './Toolbar';
@@ -27,6 +27,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
   const teachers = useLiveQuery(() => db.teachers.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  const allDocs = useLiveQuery(() => db.docs.toArray(), []) ?? [];
 
   const hefter = useSettings(s => s.hefter);
   const [tool, setTool] = useState<Tool>('pen');
@@ -150,6 +151,14 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     const t = setTimeout(() => scroller.current?.querySelector(`#pg-${targetPage - 1}`)?.scrollIntoView({ block: 'start' }), 150);
     return () => clearTimeout(t);
   }, [targetPage, pages.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  const newSolution = async () => {
+    if (!doc) return; const now = Date.now();
+    const id = (await db.docs.add({ kind: 'note', title: `${doc.title} – Lösung`, role: 'loesung', pairId: docId, folderId: doc.folderId, subjectId: doc.subjectId, teacherId: doc.teacherId, tags: doc.tags, status: 'neu',
+      date: new Date().toISOString().slice(0, 10), paper: 'lined', text: '', pageCount: 1, createdAt: now, updatedAt: now })) as number;
+    await db.pages.add({ docId: id, index: 0, strokes: [], textBoxes: [], shapes: [], images: [] });
+    if (!doc.role) await db.docs.update(docId, { role: 'arbeitsblatt' });
+    onOpenDoc(id);
+  };
   const delDoc = async () => {
     if (!confirm('Diese Notiz endgültig löschen?')) return;
     await db.pages.where('docId').equals(docId).delete(); await db.links.where('fromDocId').equals(docId).delete(); await db.docs.delete(docId); onClose();
@@ -200,6 +209,11 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
               <option value="">–</option>{teachers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
             <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Ordner</span><select className={field} value={doc.folderId ?? ''} onChange={e => patch({ folderId: e.target.value ? +e.target.value : null })}>
               <option value="">– (kein Ordner)</option>{flatTree(folders).map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{'\u00A0\u00A0'.repeat(depth)}📁 {folder.name}</option>)}</select></label>
+            <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Blatt-Typ</span><select className={field} value={doc.role ?? ''} onChange={e => patch({ role: (e.target.value || undefined) as DocRole | undefined, ...(e.target.value === 'loesung' ? {} : { pairId: undefined }) })}>
+              <option value="">–</option><option value="arbeitsblatt">📝 Arbeitsblatt (Aufgaben)</option><option value="loesung">✅ Lösungsblatt (meine Lösungen)</option></select></label>
+            {doc.role === 'loesung' && <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Gehört zu Arbeitsblatt</span><select className={field} value={doc.pairId ?? ''} onChange={e => patch({ pairId: e.target.value ? +e.target.value : undefined })}>
+              <option value="">–</option>{allDocs.filter(d => d.id !== docId && d.role !== 'loesung').map(d => <option key={d.id} value={d.id}>{d.title}</option>)}</select></label>}
+            {doc.role !== 'loesung' && <button className="touch-target rounded-xl bg-[var(--surface)] hover:brightness-125" onClick={newSolution}>➕ Lösungsblatt dazu anlegen</button>}
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Lernstatus</span><select className={field} value={doc.status} onChange={e => patch({ status: e.target.value as LearnStatus })}>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
               <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Datum</span><input type="date" className={field} value={doc.date} onChange={e => patch({ date: e.target.value })} /></label>

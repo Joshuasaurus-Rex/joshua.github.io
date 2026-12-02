@@ -14,23 +14,33 @@ export type Mode = keyof typeof MODES;
 
 const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, so kurz wie möglich und ohne Floskeln, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
 
-export async function askGemini(images: string[], prompt: string, signal?: AbortSignal, onText?: (t: string) => void): Promise<string> {
+export async function askGemini(images: string[], prompt: string, signal?: AbortSignal, onText?: (t: string) => void, onRetry?: (sec: number, n: number) => void): Promise<string> {
   const { key, model } = getAi();
   if (!key) throw new Error('Kein API-Key eingetragen.');
   let r: Response;
-  try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
-      method: 'POST', signal,
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [...images.map(data => ({ inlineData: { mimeType: 'image/jpeg', data } })), { text: prompt }] }],
-      }),
-    });
-  } catch (e) { if ((e as Error).name === 'AbortError') throw e; throw new Error('Keine Verbindung (offline?).'); }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+        method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM }] },
+          contents: [{ role: 'user', parts: [...images.map(data => ({ inlineData: { mimeType: 'image/jpeg', data } })), { text: prompt }] }],
+        }),
+      });
+    } catch (e) { if ((e as Error).name === 'AbortError') throw e; throw new Error('Keine Verbindung (offline?).'); }
+    // „Modell überlastet / sehr gefragt" (503) → automatisch erneut versuchen
+    if ((r.status === 503 || r.status === 500) && attempt < 3) {
+      const wait = [3, 6, 12][attempt]; onRetry?.(wait, attempt + 1);
+      await new Promise<void>((res, rej) => { const t = setTimeout(res, wait * 1000); signal?.addEventListener('abort', () => { clearTimeout(t); rej(new DOMException('abort', 'AbortError')); }, { once: true }); });
+      continue;
+    }
+    break;
+  }
   if (!r.ok) {
     let m = ''; try { m = (await r.json()).error?.message ?? ''; } catch { /* ignore */ }
-    if (r.status === 404) m = `Modell „${model}“ nicht gefunden. Trage unter „Einstellungen“ ein aktuelles Gemini-Modell ein. (${m})`;
+    if (r.status === 503) m = 'Das Modell ist gerade überlastet (sehr gefragt). Später nochmal versuchen oder ein anderes Modell wählen. ' + m;
+    else if (r.status === 404) m = `Modell „${model}“ nicht gefunden. Trage unter „Einstellungen“ ein aktuelles Gemini-Modell ein. (${m})`;
     else if (r.status === 429) m = 'Tageslimit/Rate-Limit erreicht. Später nochmal versuchen. ' + m;
     else if (r.status === 400 && /API key/i.test(m)) m = 'API-Key ungültig. ' + m;
     throw new Error(m || `Fehler ${r.status}`);

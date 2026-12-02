@@ -51,7 +51,7 @@ export default function App() {
     const all = await db.docs.orderBy('updatedAt').reverse().toArray();
     const ids = filter.folderId ? new Set(descendants(await db.folders.toArray(), filter.folderId)) : null;
     return all.filter(d => (!filter.subjectId || d.subjectId === filter.subjectId) && (!filter.teacherId || d.teacherId === filter.teacherId)
-      && (!filter.status || d.status === filter.status) && (!ids || (d.folderId != null && ids.has(d.folderId))));
+      && (!filter.status || d.status === filter.status) && (!filter.role || d.role === filter.role) && (!ids || (d.folderId != null && ids.has(d.folderId))));
   }, [filter]) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
@@ -115,6 +115,7 @@ export default function App() {
                 const s = subjects.find(x => x.id === d.subjectId);
                 return <li key={d.id}><button draggable onDragStart={e => e.dataTransfer.setData('text/docid', String(d.id))} onClick={() => setDocId(d.id!)} className={`w-full text-left px-3 py-2.5 hover:bg-[var(--surface)] ${d.id === docId ? 'bg-[var(--surface)]' : ''}`} style={{ borderLeft: `6px solid ${s?.color ?? 'transparent'}` }}>
                   <div className="truncate">{d.kind === 'pdf' ? '📄 ' : ''}{d.title}</div>
+                  {d.role && <div className="mt-0.5"><span className={`text-[11px] px-1.5 py-0.5 rounded-md ${d.role === 'loesung' ? 'bg-green-500/20 text-green-500' : 'bg-blue-500/20 text-blue-400'}`}>{d.role === 'loesung' ? '✅ Lösung' : '📝 Arbeitsblatt'}</span></div>}
                   <div className="text-xs text-[var(--muted)] truncate">{[s?.name, d.folderId ? '📁 ' + (folders.find(f => f.id === d.folderId)?.name ?? '') : '', d.date.split('-').reverse().join('.'), `${d.pageCount} S.`].filter(Boolean).join(' · ')}</div>
                 </button></li>;
               })}

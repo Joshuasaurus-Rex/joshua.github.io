@@ -9,7 +9,7 @@ type TableRef = Partial<Record<string, TName>>;
 /** Welche Felder auf andere Tabellen zeigen (lokal numerische ID, in der Cloud die uid). */
 const REFS: Record<TName, TableRef> = {
   blobs: {}, folders: { parentId: 'folders' }, subjects: {}, teachers: {}, templates: { blobId: 'blobs' },
-  docs: { folderId: 'folders', subjectId: 'subjects', teacherId: 'teachers', pdfBlobId: 'blobs' },
+  docs: { folderId: 'folders', subjectId: 'subjects', teacherId: 'teachers', pdfBlobId: 'blobs', pairId: 'docs' },
   pages: { docId: 'docs' }, links: { fromDocId: 'docs', toDocId: 'docs' }, reports: { templateId: 'templates' },
 };
 const REQUIRED = new Set(['pages.docId', 'links.fromDocId', 'templates.blobId']);   // ohne Ziel ist die Zeile unbrauchbar
@@ -49,7 +49,9 @@ function fromRemote(t: TName, data: Row, m: Maps): Row | null {
 async function applyRemote(recs: RemoteRec[]) {
   const m = await maps(); let changed = false;
   for (const t of SYNC_TABLES) {
-    for (const rec of recs.filter(r => r.table_name === t)) {
+    // Arbeitsblätter vor Lösungsblättern, damit pairId aufgelöst werden kann
+    const list = recs.filter(r => r.table_name === t); if (t === 'docs') list.sort((a, b) => Number(!!a.data?.pairId) - Number(!!b.data?.pairId));
+    for (const rec of list) {
       const local = await tbl(t).where('uid').equals(rec.uid).first();
       if (rec.deleted) {
         if (local && (local.mod ?? 0) <= rec.modified) { await tbl(t).delete(local.id!); m.uidToId[t].delete(rec.uid); changed = true; }
