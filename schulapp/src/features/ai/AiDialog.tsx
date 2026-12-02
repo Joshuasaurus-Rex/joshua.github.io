@@ -33,7 +33,7 @@ export function AiDialog({ doc, page, content, autoRun, onClose }: { doc: Doc; p
   const ac = useRef<AbortController | null>(null);
   useEffect(() => () => ac.current?.abort(), []);
 
-  const plan = (hi = false) => buildPlan(doc, page, content, touched.current ? { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownFrom, ownTo, width: hi ? 1600 : 1200 } : { width: hi ? 1600 : 1200 });
+  const plan = (hi = false) => buildPlan(doc, page, content, touched.current ? { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownFrom, ownTo, width: hi ? 2000 : 1200, quality: hi ? 0.92 : 0.75 } : { width: hi ? 2000 : 1200, quality: hi ? 0.92 : 0.75 });
   const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>, stitched = false) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl, stitched, filled: doc.role === 'ausgefuellt' });
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); setInfo(''); ac.current = new AbortController();
