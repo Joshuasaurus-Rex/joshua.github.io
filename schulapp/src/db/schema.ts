@@ -57,3 +57,6 @@ export interface Report {
   id?: number; templateId: number; week: number; year: number; dateFrom: string; dateTo: string;
   tasks: string; school: string; hours: number; createdAt: number;
 }
+
+/** Inhalt einer Seite (Undo/Redo arbeitet auf diesen Snapshots). */
+export type PageContent = Pick<Page, 'strokes' | 'shapes' | 'textBoxes'>;
