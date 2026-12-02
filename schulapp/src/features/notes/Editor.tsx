@@ -5,6 +5,7 @@ import type { LearnStatus, Page, PageContent, Paper } from '../../db/schema';
 import { InkCanvas, LH, LW, type Tool } from '../../components/InkCanvas';
 import { PaperBackground } from '../../components/PaperBackground';
 import { Toolbar } from './Toolbar';
+import { Menu } from '../../components/Menu';
 import { BinderSpine, PageHoles } from '../../components/PageDecor';
 import { useSettings } from '../../lib/settings';
 import { PdfPage } from '../pdf/PdfPage';
@@ -130,21 +131,26 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
       <div className="h-1.5" style={{ background: subjColor }} />
-      <div className="flex items-center gap-2 px-2 pt-2">
-        <input key={doc.id + 't'} className={`${field} text-lg font-medium flex-1 min-w-0`} defaultValue={doc.title} onBlur={e => patch({ title: e.target.value || 'Ohne Titel' })} />
-        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
-        <button className="touch-target px-3 text-red-500 shrink-0" onClick={delDoc} title="Notiz löschen">🗑</button>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 p-2 border-b border-[var(--line)]">
-        <select className={field} value={doc.subjectId ?? ''} onChange={e => patch({ subjectId: e.target.value ? +e.target.value : undefined })}>
-          <option value="">Fach…</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <select className={field} value={doc.teacherId ?? ''} onChange={e => patch({ teacherId: e.target.value ? +e.target.value : undefined })}>
-          <option value="">Lehrer…</option>{teachers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        <select className={field} value={doc.status} onChange={e => patch({ status: e.target.value as LearnStatus })}>{STATUS.map(s => <option key={s}>{s}</option>)}</select>
-        <input type="date" className={field} value={doc.date} onChange={e => patch({ date: e.target.value })} />
-        <input key={doc.id + 'g'} className={`${field} w-40`} placeholder="Tags, …" defaultValue={tagsText} onBlur={e => patch({ tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })} />
-        {!isPdf && <select className={field} value={doc.paper} onChange={e => patch({ paper: e.target.value as Paper })}>
-          <option value="blank">Blanko</option><option value="lined">Liniert</option><option value="grid">Kariert</option><option value="cornell">Cornell</option></select>}
+      <div className="flex items-center gap-1 px-2 py-1.5">
+        <input key={doc.id + 't'} className="touch-target flex-1 min-w-0 px-3 rounded-xl bg-transparent hover:bg-[var(--surface)] focus:bg-[var(--surface)] outline-none text-lg font-medium" defaultValue={doc.title} onBlur={e => patch({ title: e.target.value || 'Ohne Titel' })} />
+        <Menu align="right" width="w-80" title="Details: Fach, Lehrer, Datum, Tags…" className="text-sm"
+          button={<span className="flex items-center gap-2"><i className="w-3 h-3 rounded-full" style={{ background: subjColor }} />{subjects.find(x => x.id === doc.subjectId)?.name ?? 'Kein Fach'}<span className="text-[var(--muted)]">▾</span></span>}>
+          <div className="flex flex-col gap-3 p-2 text-sm">
+            <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Fach</span><select className={field} value={doc.subjectId ?? ''} onChange={e => patch({ subjectId: e.target.value ? +e.target.value : undefined })}>
+              <option value="">–</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Lehrer</span><select className={field} value={doc.teacherId ?? ''} onChange={e => patch({ teacherId: e.target.value ? +e.target.value : undefined })}>
+              <option value="">–</option>{teachers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Lernstatus</span><select className={field} value={doc.status} onChange={e => patch({ status: e.target.value as LearnStatus })}>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
+              <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Datum</span><input type="date" className={field} value={doc.date} onChange={e => patch({ date: e.target.value })} /></label>
+            </div>
+            <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Tags (Komma getrennt)</span><input key={doc.id + 'g'} className={field} placeholder="Klausur, Wichtig" defaultValue={tagsText} onBlur={e => patch({ tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })} /></label>
+            {!isPdf && <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Papier</span><select className={field} value={doc.paper} onChange={e => patch({ paper: e.target.value as Paper })}>
+              <option value="blank">Blanko</option><option value="lined">Liniert</option><option value="grid">Kariert</option><option value="cornell">Cornell</option></select></label>}
+            <button className="touch-target rounded-xl text-red-500 hover:bg-[var(--surface)]" onClick={delDoc}>🗑 Löschen</button>
+          </div>
+        </Menu>
+        <button className="touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} />
@@ -157,9 +163,11 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
               <InkCanvas content={cur(p)} w={pw} h={ph} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
                 onChange={fn => change(p, fn)} onTextAt={(x, y) => addText(p, x, y)} />
               {cur(p).textBoxes.map(t => (
-                <textarea key={t.id} defaultValue={t.text} ref={el => { if (el && focusBox === t.id) setTimeout(() => { el.focus(); setFocusBox(null); }, 30); }} placeholder="Text…"
+                <textarea key={t.id} defaultValue={t.text} rows={1} placeholder="Text…"
+                  ref={el => { if (!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; if (focusBox === t.id) setTimeout(() => { el.focus(); setFocusBox(null); }, 30); }}
                   className="absolute bg-transparent outline-none resize-none overflow-hidden border border-dashed border-transparent focus:border-blue-400"
-                  style={{ left: t.x, top: t.y, width: t.w, height: t.size * 1.4 * Math.max(1, t.text.split('\n').length) + 8, fontSize: t.size, lineHeight: 1.4, color: t.color, pointerEvents: tool === 'text' ? 'auto' : 'none' }}
+                  style={{ left: t.x, top: t.y, width: t.w, fontSize: t.size, lineHeight: 1.4, color: t.color, pointerEvents: tool === 'text' ? 'auto' : 'none' }}
+                  onInput={e => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }}
                   onBlur={e => editText(p, t.id, e.target.value)} />
               ))}
             </div>

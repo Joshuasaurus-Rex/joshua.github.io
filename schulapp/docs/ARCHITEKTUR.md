@@ -32,7 +32,7 @@
 4. ✅ **PDF**: Import, Seitenrendering, Annotation-Layer, Export mit pdf-lib
 5. **Links**: `[[…]]`-Verlinkung, Link-Rechtecke in Notiz/PDF, Backlink-Panel, Graph-Ansicht
 6. **Suche**: FlexSearch-Index, PDF-Textextraktion, globale Suche (Cmd/Ctrl+K)
-7. **Berichtsheft**: .docx-Vorlage hochladen, Platzhalter-Erkennung, Formular (KW, Datum, Tätigkeiten, Schule, Stunden), Download .docx/PDF, Stichpunkt-Übernahme aus Wochen-Mitschriften
+7. ✅ **Berichtsheft** (Standardvorlage + eigene .docx, Platzhalter, Mitschriften-Übernahme, Vorschau, PDF per Druck): .docx-Vorlage hochladen, Platzhalter-Erkennung, Formular (KW, Datum, Tätigkeiten, Schule, Stunden), Download .docx/PDF, Stichpunkt-Übernahme aus Wochen-Mitschriften
 8. **Even G2 Export**: Notiz → kompakte Stichpunkte (Markdown/Plain, Zeichenlimit) → Zwischenablage, Share-Sheet (Web Share API), `.txt`/`.md`-Download
 9. ✅ **Backup**: ZIP-Export/Import, automatische Erinnerung, persistenter Speicher
 10. ✅ **Dokumentenscanner** (Kamera/Galerie → Blatterkennung, Entzerrung, Filter → PDF) und **Hefter-Design** (Register-Reiter, Heftrücken mit Ringen, Lochung)
