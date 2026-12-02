@@ -7,6 +7,7 @@ export function PaperBackground({ type }: { type: Paper }) {
     : {};
   return (
     <div className="absolute inset-0" style={style}>
+      {type === 'lined' && <div className="absolute top-0 bottom-0 w-px" style={{ left: '12%', background: 'rgba(240,130,130,.55)' }} />}
       {type === 'cornell' && <>
         <div className="absolute top-0 bottom-[18%] left-[28%] w-px" style={{ background: line }} />
         <div className="absolute left-0 right-0 bottom-[18%] h-px" style={{ background: line }} />

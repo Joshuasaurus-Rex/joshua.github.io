@@ -35,7 +35,8 @@
 7. **Berichtsheft**: .docx-Vorlage hochladen, Platzhalter-Erkennung, Formular (KW, Datum, Tätigkeiten, Schule, Stunden), Download .docx/PDF, Stichpunkt-Übernahme aus Wochen-Mitschriften
 8. **Even G2 Export**: Notiz → kompakte Stichpunkte (Markdown/Plain, Zeichenlimit) → Zwischenablage, Share-Sheet (Web Share API), `.txt`/`.md`-Download
 9. **Backup**: ZIP-Export/Import, automatische Erinnerung, persistenter Speicher
-10. **Politur**: Tablet-Tests (Tab S11 Ultra), Performance, A11y, Deployment
+10. ✅ **Dokumentenscanner** (Kamera/Galerie → Blatterkennung, Entzerrung, Filter → PDF) und **Hefter-Design** (Register-Reiter, Heftrücken mit Ringen, Lochung)
+11. **Politur**: Tablet-Tests (Tab S11 Ultra), Performance, A11y, Deployment
 
 ## Ehrliche Einschränkungen
 - **Even G2**: Es ist keine öffentliche Schnittstelle für den Conversate Mode bekannt. Realistisch ist Export als sauberer Text per Zwischenablage/Share-Sheet zum Einfügen in die Even-App. Direkter Sync müsste später gegen ein offizielles SDK geprüft werden.
