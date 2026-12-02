@@ -177,11 +177,14 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   const [toast, setToast] = useState(''); const [sharing, setSharing] = useState(false);
   /** Ein Tipp: sichtbare Seite (bei Lösungsblatt + zugehöriges Arbeitsblatt) mit zuletzt gewählten Einstellungen an die Gemini-App */
   const quickGemini = async () => {
-    const p = visiblePage(); if (!p || !doc) return; setSharing(true); setToast('');
+    const p = visiblePage(); if (!p || !doc) return;
+    // Lösungsblatt ohne zugeordnetes Arbeitsblatt: erst im Dialog die Aufgaben wählen lassen, statt ohne Aufgaben zu senden
+    if (doc.role === 'loesung' && !doc.pairId) { setAiAuto(false); setAiPage(p); setToast('Zu diesem Lösungsblatt ist noch kein Arbeitsblatt zugeordnet: wähle im Dialog bei „Aufgaben stehen“ das Arbeitsblatt (oder ordne es dauerhaft im Details-Menü zu).'); setTimeout(() => setToast(''), 12000); return; }
+    setSharing(true); setToast('');
     try {
       const pl = await buildPlan(doc, p, cur(p), { width: 2000, quality: 0.92 }), pr = loadPrefs();
       const msg = await sendToGeminiApp(pl, doc.title, buildPrompt({ ...pr, subject: subjects.find(x => x.id === doc.subjectId)?.name, title: doc.title, plan: pl, stitched: true, filled: doc.role === 'ausgefuellt' }));
-      setToast(`${pl.nTask + pl.nOwn} Seite(n) gesendet (${pl.nTask ? pl.nTask + ' Aufgaben + ' : ''}${pl.nOwn} ${doc.role === 'loesung' ? 'Lösungen' : 'bearbeitet'}). ${msg}`);
+      setToast(`${pl.nTask + pl.nOwn} Seite(n) gesendet (${pl.nTask ? pl.nTask + ' Aufgaben + ' : ''}${pl.nOwn} ${doc.role === 'loesung' ? 'Lösungen' : 'bearbeitet'}). ${!pl.nTask && doc.role !== 'ausgefuellt' ? '⚠ Es wurde KEIN Arbeitsblatt mitgeschickt (Aufgaben fehlen) – im Details-Menü Blatt-Typ + Zuordnung setzen oder im 🤖-Dialog das Arbeitsblatt wählen. ' : ''}${msg}`);
     } catch (e) { if ((e as Error).name !== 'AbortError') setToast('❌ ' + (e as Error).message); } finally { setSharing(false); setTimeout(() => setToast(''), 12000); }
   };
   const [exporting, setExporting] = useState(false);
