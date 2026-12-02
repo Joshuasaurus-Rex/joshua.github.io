@@ -9,16 +9,29 @@ const svgPath = (pts: number[][]) => pts.length ? 'M' + pts.map(([x, y]) => `${x
 /** Erzeugt ein PDF (Original + handschriftliche Notizen als Vektoren; bei Notizen eine A4-Seite je Seite). */
 export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
   let out: PDFDocument;
-  if (doc.kind === 'pdf' && doc.pdfBlobId) out = await PDFDocument.load(await (await db.blobs.get(doc.pdfBlobId))!.data.arrayBuffer());
-  else { out = await PDFDocument.create(); for (let i = 0; i < pages.length; i++) out.addPage([595.28, 841.89]); }
+  if (doc.kind === 'pdf' && doc.pdfBlobId) {
+    // Neu zusammensetzen: Originalseiten in aktueller Reihenfolge, gelöschte weglassen, Leerseiten ergänzen
+    const src = await PDFDocument.load(await (await db.blobs.get(doc.pdfBlobId))!.data.arrayBuffer());
+    out = await PDFDocument.create();
+    for (const p of pages) {
+      const n = p.srcPage ?? p.index + 1;
+      if (n > 0) out.addPage((await out.copyPages(src, [n - 1]))[0]); else out.addPage([(p.w ?? 1240) / 2, (p.h ?? 1754) / 2]);
+    }
+  } else { out = await PDFDocument.create(); for (let i = 0; i < pages.length; i++) out.addPage([595.28, 841.89]); }
   const font = await out.embedFont(StandardFonts.Helvetica);
 
-  pages.forEach((p, i) => {
-    const page = out.getPage(i), { width: W, height: H } = page.getSize();
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i], page = out.getPage(i), { width: W, height: H } = page.getSize();
     const lw = p.w ?? 1240, lh = p.h ?? 1754;
     const k = W / lw;                                          // logisch → PDF-Punkte
     const X = (x: number) => x * k, Y = (y: number) => H - y * (H / lh);
 
+    for (const im of p.images ?? []) {                         // Bilder unter der Tinte
+      const rec = await db.blobs.get(im.blobId); if (!rec) continue;
+      const bytes = new Uint8Array(await rec.data.arrayBuffer());
+      const img = rec.mime === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
+      page.drawImage(img, { x: X(im.x), y: Y(im.y + im.h), width: im.w * k, height: im.h * (H / lh) });
+    }
     for (const s of p.strokes) {
       const o = getStroke(s.points, { size: s.size, thinning: 0.6, smoothing: 0.55, streamline: 0.4, simulatePressure: false });
       page.drawSvgPath(svgPath(o), { x: 0, y: H, scale: k, color: col(s.color), opacity: s.tool === 'highlighter' ? 0.35 : 1, borderWidth: 0 });
@@ -28,7 +41,7 @@ export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
       const safe = t.text.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?'); // Helvetica = WinAnsi
       page.drawText(safe, { x: X(t.x), y: Y(t.y) - t.size * k, size: t.size * k, font, color: col(t.color), maxWidth: t.w * k, lineHeight: t.size * k * 1.4 });
     }
-  });
+  }
   const bytes = await out.save();
   return new Blob([bytes as BlobPart], { type: 'application/pdf' });
 }

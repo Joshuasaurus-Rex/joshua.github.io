@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
+import { Menu } from './Menu';
+import { childrenOf, descendants, flatTree } from '../lib/folders';
 import type { LearnStatus } from '../db/schema';
 
-export interface Filter { subjectId?: number; teacherId?: number; status?: LearnStatus; q: string }
+export interface Filter { subjectId?: number; teacherId?: number; status?: LearnStatus; folderId?: number }
 export type View = 'notes' | 'report';
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
 const COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308', '#a855f7', '#f97316', '#14b8a6'];
@@ -13,7 +15,12 @@ interface Props { filter: Filter; setFilter: (f: Filter) => void; view: View; se
 export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
   const teachers = useLiveQuery(() => db.teachers.toArray(), []) ?? [];
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  const docs = useLiveQuery(() => db.docs.toArray(), []) ?? [];
   const [adding, setAdding] = useState<'subject' | 'teacher' | null>(null);
+  const [newFolder, setNewFolder] = useState<number | null | undefined>(undefined);   // undefined = aus, null = Wurzel, id = Unterordner
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [dropOn, setDropOn] = useState<number | null>(null);
   const activeFilters = [filter.teacherId, filter.status].filter(x => x != null).length;
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -24,6 +31,22 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
     adding === 'subject' ? db.subjects.add({ name, color: COLORS[subjects.length % COLORS.length] }) : db.teachers.add({ name });
     setAdding(null);
   };
+  const addFolder = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') return setNewFolder(undefined);
+    const name = e.currentTarget.value.trim(); if (e.key !== 'Enter' || !name) return;
+    db.folders.add({ name, parentId: newFolder ?? null }); if (newFolder) setCollapsed(c => { const n = new Set(c); n.delete(newFolder); return n; }); setNewFolder(undefined);
+  };
+  const renameFolder = (id: number, cur: string) => { const n = prompt('Neuer Name:', cur)?.trim(); if (n) db.folders.update(id, { name: n }); };
+  const delFolder = async (id: number, name: string) => {
+    if (!confirm(`Ordner „${name}" löschen? Inhalt (Notizen, Unterordner) wandert eine Ebene nach oben.`)) return;
+    const f = folders.find(x => x.id === id)!;
+    await db.transaction('rw', db.folders, db.docs, async () => {
+      await db.docs.where('folderId').equals(id).modify({ folderId: f.parentId });
+      await db.folders.where('parentId').equals(id).modify({ parentId: f.parentId }); await db.folders.delete(id);
+    });
+    if (filter.folderId === id) setFilter({ ...filter, folderId: f.parentId ?? undefined });
+  };
+  const count = (id: number) => { const ids = new Set(descendants(folders, id)); return docs.filter(d => d.folderId != null && ids.has(d.folderId)).length; };
   const del = (kind: 'subject' | 'teacher', id: number) => { if (confirm('Eintrag löschen? (Notizen behalten ihre Inhalte)')) (kind === 'subject' ? db.subjects : db.teachers).delete(id); };
   const nav = (on: boolean) => `touch-target w-full text-left px-3 rounded-xl flex items-center gap-3 ${on ? 'bg-[var(--surface)] font-semibold' : 'hover:bg-[var(--surface)]'}`;
   const chip = (on: boolean) => `touch-target px-3 rounded-xl text-sm ${on ? 'bg-[var(--accent)] text-black' : 'bg-[var(--surface)]'}`;
@@ -46,6 +69,29 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
             onClick={() => go('notes', { subjectId: filter.subjectId === s.id ? undefined : s.id })}>{s.name}</button>
           <button className="px-2 opacity-0 group-hover:opacity-60 focus:opacity-60" onClick={() => del('subject', s.id!)} aria-label="Fach löschen">✕</button></div>)}
         {adding === 'subject' && input('Fachname, Enter')}
+      </section>
+
+      <section className="flex flex-col gap-1">
+        <div className="flex items-center px-1"><h3 className="text-xs uppercase tracking-wider text-[var(--muted)] flex-1">Ordner</h3>
+          <button className="touch-target !min-h-8 !min-w-8 text-lg text-[var(--muted)]" onClick={() => setNewFolder(null)} title="Ordner hinzufügen">＋</button></div>
+        {flatTree(folders).filter(({ folder }) => { let p = folder.parentId; while (p) { if (collapsed.has(p)) return false; p = folders.find(x => x.id === p)?.parentId ?? null; } return true; }).map(({ folder: f, depth }) => {
+          const kids = childrenOf(folders, f.id!).length > 0, on = filter.folderId === f.id && view === 'notes';
+          return <div key={f.id}>
+            <div className={`flex items-center rounded-xl group ${on ? 'bg-[var(--surface)] font-semibold' : 'hover:bg-[var(--surface)]'} ${dropOn === f.id ? 'ring-2 ring-[var(--accent)]' : ''}`} style={{ paddingLeft: depth * 14 }}
+              onDragOver={e => { e.preventDefault(); setDropOn(f.id!); }} onDragLeave={() => setDropOn(null)}
+              onDrop={e => { e.preventDefault(); setDropOn(null); const id = Number(e.dataTransfer.getData('text/docid')); if (id) db.docs.update(id, { folderId: f.id! }); }}>
+              <button className="w-7 text-[var(--muted)] shrink-0" onClick={() => kids && setCollapsed(c => { const n = new Set(c); n.has(f.id!) ? n.delete(f.id!) : n.add(f.id!); return n; })}>{kids ? (collapsed.has(f.id!) ? '▸' : '▾') : ''}</button>
+              <button className="touch-target flex-1 text-left truncate" onClick={() => go('notes', { folderId: on ? undefined : f.id })}>📁 {f.name} <span className="text-xs text-[var(--muted)]">{count(f.id!) || ''}</span></button>
+              <Menu align="right" width="w-48" button="⋯" className="!min-h-9 !min-w-9 !px-2 opacity-60">{close => <>
+                <button className="touch-target px-3 rounded-xl text-left hover:bg-[var(--surface)]" onClick={() => { close(); setNewFolder(f.id!); }}>📁 Unterordner</button>
+                <button className="touch-target px-3 rounded-xl text-left hover:bg-[var(--surface)]" onClick={() => { close(); renameFolder(f.id!, f.name); }}>✏️ Umbenennen</button>
+                <button className="touch-target px-3 rounded-xl text-left text-red-500 hover:bg-[var(--surface)]" onClick={() => { close(); delFolder(f.id!, f.name); }}>🗑 Löschen</button></>}</Menu>
+            </div>
+            {newFolder === f.id && <div style={{ paddingLeft: (depth + 1) * 14 + 8 }}><input autoFocus className="touch-target w-full px-3 rounded-xl bg-[var(--surface)] outline-none text-sm" placeholder="Name, Enter" onKeyDown={addFolder} onBlur={() => setNewFolder(undefined)} /></div>}
+          </div>;
+        })}
+        {newFolder === null && <input autoFocus className="touch-target w-full px-3 rounded-xl bg-[var(--surface)] outline-none text-sm" placeholder="Ordnername, Enter" onKeyDown={addFolder} onBlur={() => setNewFolder(undefined)} />}
+        {!folders.length && newFolder === undefined && <div className="text-xs text-[var(--muted)] px-2">Noch keine Ordner. Mit ＋ anlegen, Notizen per Ziehen hineinschieben.</div>}
       </section>
 
       <section className="flex flex-col gap-2">

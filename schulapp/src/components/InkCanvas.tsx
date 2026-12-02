@@ -5,7 +5,7 @@ import { hitShape, hitStroke } from '../lib/geometry';
 
 export const LW = 1240, LH = 1754; // Standard-Notizseite (A4 @ 150 dpi)
 const DW = LW, DH = LH;
-export type Tool = 'pen' | 'highlighter' | 'eraser' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text';
+export type Tool = 'select' | 'pen' | 'highlighter' | 'eraser' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'link';
 const SHAPE_TOOLS = ['line', 'arrow', 'rect', 'ellipse'];
 
 interface Props {
@@ -116,6 +116,6 @@ export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange
     <canvas ref={ref} width={LW * scale} height={LH * scale}
       className="absolute inset-0 w-full h-full"
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      style={{ touchAction: penOnly ? 'pan-x pan-y pinch-zoom' : 'none', cursor: tool === 'text' ? 'text' : 'crosshair' }} />
+      style={{ touchAction: penOnly ? 'pan-x pan-y pinch-zoom' : 'none', cursor: tool === 'text' ? 'text' : 'crosshair', pointerEvents: tool === 'select' || tool === 'link' ? 'none' : 'auto' }} />
   );
 }

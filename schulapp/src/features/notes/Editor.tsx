@@ -10,16 +10,22 @@ import { BinderSpine, PageHoles } from '../../components/PageDecor';
 import { useSettings } from '../../lib/settings';
 import { PdfPage } from '../pdf/PdfPage';
 import { download, exportDoc } from '../pdf/export';
+import { ImageLayer, SelectLayer, startDrag, type Live } from './PageOverlays';
+import { LinkDialog } from './LinkDialog';
+import { LinksMenu } from './LinksMenu';
+import { storeImage } from '../../lib/images';
+import { flatTree } from '../../lib/folders';
 
-const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes });
+const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
 const field = 'touch-target bg-[var(--surface)] rounded-xl px-2 outline-none';
 
-export function Editor({ docId, onClose }: { docId: number; onClose: () => void }) {
+export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: number; onClose: () => void; onOpenDoc: (id: number, page?: number) => void; targetPage?: number | null }) {
   const doc = useLiveQuery(() => db.docs.get(docId), [docId]);
   const pages = useLiveQuery(() => db.pages.where('docId').equals(docId).sortBy('index'), [docId]) ?? [];
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
   const teachers = useLiveQuery(() => db.teachers.toArray(), []) ?? [];
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
 
   const hefter = useSettings(s => s.hefter);
   const [tool, setTool] = useState<Tool>('pen');
@@ -29,6 +35,10 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(0.6);
   const [focusBox, setFocusBox] = useState<string | null>(null);
+  const [live, setLive] = useState<Live>(null);
+  const [linkDraft, setLinkDraft] = useState<{ index: number; rect: [number, number, number, number] } | null>(null);
+  const activePage = useRef(0);
+  const links = useLiveQuery(() => db.links.where('fromDocId').equals(docId).toArray(), [docId]) ?? [];
   const [, bump] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const past = useRef<{ pageId: number; before: PageContent }[]>([]);
@@ -80,7 +90,7 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
 
   // Tastenkürzel (Desktop)
   useEffect(() => {
-    const keys: Record<string, Tool> = { p: 'pen', h: 'highlighter', e: 'eraser', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text' };
+    const keys: Record<string, Tool> = { v: 'select', k: 'link', p: 'pen', h: 'highlighter', e: 'eraser', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text' };
     const h = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -90,19 +100,56 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   });
 
-  const addPage = async () => {
-    await db.pages.add({ docId, index: pages.length, strokes: [], shapes: [], textBoxes: [] });
-    await db.docs.update(docId, { pageCount: pages.length + 1, updatedAt: Date.now() });
+  // ---- Seiten verwalten ----
+  const isPdfDoc = doc?.kind === 'pdf';
+  /** Neue Reihenfolge speichern. Bei PDFs wird die Originalseite (srcPage) festgeschrieben, bevor sich index ändert. */
+  const reindex = async (order: Page[]) => {
+    await db.transaction('rw', db.pages, db.docs, async () => {
+      for (let i = 0; i < order.length; i++) {
+        const p = order[i], patch: Partial<Page> = {};
+        if (p.index !== i) patch.index = i;
+        if (isPdfDoc && p.srcPage === undefined && p.id) patch.srcPage = p.index + 1;
+        if (Object.keys(patch).length) await db.pages.update(p.id!, patch);
+      }
+      await db.docs.update(docId, { pageCount: order.length, updatedAt: Date.now() });
+    });
+  };
+  const blankPage = (ref?: Page): Omit<Page, 'id' | 'index'> => ({ docId, strokes: [], shapes: [], textBoxes: [], images: [], ...(isPdfDoc ? { w: ref?.w ?? 1240, h: ref?.h ?? 1754, srcPage: 0 } : {}) });
+  const insertPage = async (at: number) => {
+    const ref = pages[Math.min(at, pages.length - 1)];
+    const order = [...pages]; const np = { ...blankPage(ref), index: at } as Page;
+    const id = (await db.pages.add(np)) as number; order.splice(at, 0, { ...np, id });
+    await reindex(order);
+  };
+  const addPage = () => insertPage(pages.length);
+  const movePage = async (p: Page, dir: -1 | 1) => {
+    const order = [...pages], j = p.index + dir; if (j < 0 || j >= order.length) return;
+    [order[p.index], order[j]] = [order[j], order[p.index]]; await reindex(order);
   };
   const delPage = async (p: Page) => {
-    if (pages.length < 2 || !confirm('Seite löschen?')) return;
-    await db.pages.delete(p.id!);
-    await Promise.all(pages.filter(x => x.index > p.index).map(x => db.pages.update(x.id!, { index: x.index - 1 })));
-    await db.docs.update(docId, { pageCount: pages.length - 1 });
+    if (pages.length < 2 || !confirm('Seite löschen?' + (isPdfDoc ? ' (Das Original-PDF bleibt unverändert, die Seite entfällt nur hier und im Export.)' : ''))) return;
+    await db.pages.delete(p.id!); await db.links.where('fromDocId').equals(docId).filter(l => l.fromPage === p.index).delete();
+    await reindex(pages.filter(x => x.id !== p.id));
   };
+  const addImage = async (file: File) => {
+    const p = pages.find(x => x.index === activePage.current) ?? pages[0]; if (!p) return;
+    try {
+      const im = await storeImage(file), pw = p.w ?? LW, w = Math.min(im.w, pw * 0.5), h = (im.h / im.w) * w;
+      change(p, c => ({ ...c, images: [...(c.images ?? []), { id: crypto.randomUUID(), blobId: im.blobId, x: (pw - w) / 2, y: 160, w, h }] }));
+      setTool('select');
+    } catch (e) { alert('Bild konnte nicht eingefügt werden: ' + (e as Error).message); }
+  };
+  const openLink = (l: { url?: string; toDocId?: number; toPage?: number }) => l.url ? window.open(l.url, '_blank', 'noopener') : l.toDocId && onOpenDoc(l.toDocId, l.toPage);
+
+  // Zu Zielseite springen (aus Link/Backlink)
+  useEffect(() => {
+    if (!targetPage || !pages.length) return;
+    const t = setTimeout(() => scroller.current?.querySelector(`#pg-${targetPage - 1}`)?.scrollIntoView({ block: 'start' }), 150);
+    return () => clearTimeout(t);
+  }, [targetPage, pages.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const delDoc = async () => {
     if (!confirm('Diese Notiz endgültig löschen?')) return;
-    await db.pages.where('docId').equals(docId).delete(); await db.docs.delete(docId); onClose();
+    await db.pages.where('docId').equals(docId).delete(); await db.links.where('fromDocId').equals(docId).delete(); await db.docs.delete(docId); onClose();
   };
   const [exporting, setExporting] = useState(false);
   const doExport = async () => {
@@ -140,6 +187,8 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
               <option value="">–</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
             <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Lehrer</span><select className={field} value={doc.teacherId ?? ''} onChange={e => patch({ teacherId: e.target.value ? +e.target.value : undefined })}>
               <option value="">–</option>{teachers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Ordner</span><select className={field} value={doc.folderId ?? ''} onChange={e => patch({ folderId: e.target.value ? +e.target.value : null })}>
+              <option value="">– (kein Ordner)</option>{flatTree(folders).map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{'\u00A0\u00A0'.repeat(depth)}📁 {folder.name}</option>)}</select></label>
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Lernstatus</span><select className={field} value={doc.status} onChange={e => patch({ status: e.target.value as LearnStatus })}>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
               <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Datum</span><input type="date" className={field} value={doc.date} onChange={e => patch({ date: e.target.value })} /></label>
@@ -150,35 +199,48 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
             <button className="touch-target rounded-xl text-red-500 hover:bg-[var(--surface)]" onClick={delDoc}>🗑 Löschen</button>
           </div>
         </Menu>
+        <LinksMenu doc={doc} onOpen={onOpenDoc} />
         <button className="touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
-        canUndo={past.current.length > 0} canRedo={future.current.length > 0} />
+        canUndo={past.current.length > 0} canRedo={future.current.length > 0} onImage={addImage} />
       <div ref={scroller} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
-        {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH; return (
-          <div key={p.id} className="relative mx-auto mb-6 group" style={{ width: pw * z, height: ph * z }}>
+        {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH, c = cur(p), src = p.srcPage ?? p.index + 1, pageLinks = links.filter(l => l.fromPage === p.index); return (
+          <div key={p.id} id={`pg-${p.index}`} className="relative mx-auto mb-6" style={{ width: pw * z, height: ph * z }} onPointerDownCapture={() => (activePage.current = p.index)}>
             <div className="absolute inset-0 origin-top-left shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})`, background: isPdf ? '#fff' : '#fffdf7' }}>
-              {isPdf && doc.pdfBlobId ? <PdfPage blobId={doc.pdfBlobId} pageNumber={p.index + 1} w={pw} h={ph} scale={z * dpr} /> : <PaperBackground type={doc.paper} />}
+              {isPdf && doc.pdfBlobId && src > 0 ? <PdfPage blobId={doc.pdfBlobId} pageNumber={src} w={pw} h={ph} scale={z * dpr} /> : <PaperBackground type={isPdf ? 'blank' : doc.paper} />}
               {hefter && <><PageHoles /><BinderSpine color={subjColor} /></>}
-              <InkCanvas content={cur(p)} w={pw} h={ph} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
+              <ImageLayer images={c.images ?? []} live={live} />
+              <InkCanvas content={c} w={pw} h={ph} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
                 onChange={fn => change(p, fn)} onTextAt={(x, y) => addText(p, x, y)} />
-              {cur(p).textBoxes.map(t => (
-                <textarea key={t.id} defaultValue={t.text} rows={1} placeholder="Text…"
+              {c.textBoxes.map(t => { const l = live?.id === t.id ? live : null, selecting = tool === 'select'; return (
+                <textarea key={t.id} defaultValue={t.text} rows={1} placeholder="Text…" readOnly={selecting}
                   ref={el => { if (!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; if (focusBox === t.id) setTimeout(() => { el.focus(); setFocusBox(null); }, 30); }}
-                  className="absolute bg-transparent outline-none resize-none overflow-hidden border border-dashed border-transparent focus:border-blue-400"
-                  style={{ left: t.x, top: t.y, width: t.w, fontSize: t.size, lineHeight: 1.4, color: t.color, pointerEvents: tool === 'text' ? 'auto' : 'none' }}
+                  className={`absolute bg-transparent outline-none resize-none overflow-hidden border border-dashed ${selecting ? 'border-blue-400/70' : 'border-transparent focus:border-blue-400'}`}
+                  style={{ left: t.x + (l?.dx ?? 0), top: t.y + (l?.dy ?? 0), width: t.w, fontSize: t.size, lineHeight: 1.4, color: t.color, pointerEvents: tool === 'text' || selecting ? 'auto' : 'none', cursor: selecting ? 'move' : undefined, touchAction: selecting ? 'none' : undefined }}
+                  onPointerDown={selecting ? e => startDrag(e, z, (dx, dy) => setLive({ id: t.id, dx, dy }), (dx, dy) => { setLive(null); if (dx || dy) change(p, cc => ({ ...cc, textBoxes: cc.textBoxes.map(x => x.id === t.id ? { ...x, x: x.x + dx, y: x.y + dy } : x) })); }) : undefined}
                   onInput={e => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }}
-                  onBlur={e => editText(p, t.id, e.target.value)} />
-              ))}
+                  onBlur={e => editText(p, t.id, e.target.value)} />); })}
+              <SelectLayer content={c} links={pageLinks} z={z} tool={tool} live={live} setLive={setLive} onChange={fn => change(p, fn)}
+                onOpenLink={openLink} onDeleteLink={id => db.links.delete(id)} onNewLink={rect => setLinkDraft({ index: p.index, rect })} />
             </div>
-            <div className="absolute -right-1 top-0 translate-x-full pl-2 text-xs text-[var(--muted)] hidden xl:flex flex-col gap-1">
-              <span>{p.index + 1}/{pages.length}</span>
-              {!isPdf && pages.length > 1 && <button onClick={() => delPage(p)} title="Seite löschen">🗑</button>}
+            <div className="absolute top-2 right-2 z-20 flex items-center gap-1 rounded-xl bg-[var(--bg)]/80 backdrop-blur text-xs text-[var(--muted)]">
+              <span className="pl-2">{p.index + 1}/{pages.length}</span>
+              <Menu align="right" width="w-60" title="Seite verwalten" button="⋯" className="!min-h-9 !min-w-9 !px-2">
+                {close => <>
+                  <button className="touch-target px-3 rounded-xl text-left text-[var(--fg)] hover:bg-[var(--surface)]" onClick={() => { close(); insertPage(p.index); }}>➕ Leere Seite davor</button>
+                  <button className="touch-target px-3 rounded-xl text-left text-[var(--fg)] hover:bg-[var(--surface)]" onClick={() => { close(); insertPage(p.index + 1); }}>➕ Leere Seite danach</button>
+                  <button className="touch-target px-3 rounded-xl text-left text-[var(--fg)] hover:bg-[var(--surface)] disabled:opacity-30" disabled={p.index === 0} onClick={() => { close(); movePage(p, -1); }}>⬆ Nach oben</button>
+                  <button className="touch-target px-3 rounded-xl text-left text-[var(--fg)] hover:bg-[var(--surface)] disabled:opacity-30" disabled={p.index === pages.length - 1} onClick={() => { close(); movePage(p, 1); }}>⬇ Nach unten</button>
+                  <button className="touch-target px-3 rounded-xl text-left text-red-500 hover:bg-[var(--surface)] disabled:opacity-30" disabled={pages.length < 2} onClick={() => { close(); delPage(p); }}>🗑 Seite löschen</button>
+                </>}
+              </Menu>
             </div>
           </div>
         ); })}
-        {!isPdf && <button onClick={addPage} className="touch-target mx-auto block px-6 rounded-xl bg-[var(--accent)] text-black font-medium">+ Seite</button>}
+        <button onClick={addPage} className="touch-target mx-auto block px-6 rounded-xl bg-[var(--accent)] text-black font-medium">+ Leere Seite</button>
       </div>
+      {linkDraft && <LinkDialog fromDocId={docId} fromPage={linkDraft.index} rect={linkDraft.rect} onClose={() => setLinkDraft(null)} />}
     </div>
   );
 }

@@ -21,7 +21,7 @@ export const loadPdf = (blobId: number) => {
 export const PDF_SCALE = 2; // logische Einheiten pro PDF-Punkt
 
 /** PDF speichern, Seiten anlegen, Text für die Suche extrahieren. Gibt die Doc-ID zurück. */
-export async function importPdf(file: File, meta: { subjectId?: number; teacherId?: number } = {}): Promise<number> {
+export async function importPdf(file: File, meta: { subjectId?: number; teacherId?: number; folderId?: number } = {}): Promise<number> {
   const bytes = await file.arrayBuffer();
   const blobId = (await db.blobs.add({ name: file.name, mime: 'application/pdf', data: new Blob([bytes], { type: 'application/pdf' }), createdAt: Date.now() })) as number;
   const pdf = await loadPdf(blobId);
@@ -32,7 +32,7 @@ export async function importPdf(file: File, meta: { subjectId?: number; teacherI
     if (text.length < 300_000) text += (await page.getTextContent()).items.map(it => ('str' in it ? it.str : '')).join(' ') + '\n';
   }
   const now = Date.now();
-  const id = (await db.docs.add({ kind: 'pdf', title: file.name.replace(/\.pdf$/i, ''), folderId: null, ...meta, tags: [], status: 'neu',
+  const id = (await db.docs.add({ kind: 'pdf', title: file.name.replace(/\.pdf$/i, ''), ...meta, folderId: meta.folderId ?? null, tags: [], status: 'neu',
     date: new Date().toISOString().slice(0, 10), paper: 'blank', text, pdfBlobId: blobId, pageCount: pdf.numPages, createdAt: now, updatedAt: now })) as number;
   await db.pages.bulkAdd(pages.map((p, index) => ({ docId: id, index, strokes: [], shapes: [], textBoxes: [], w: p.w, h: p.h })));
   return id;

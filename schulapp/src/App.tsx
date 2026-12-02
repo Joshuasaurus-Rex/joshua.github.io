@@ -5,9 +5,11 @@ import { Sidebar, type Filter, type View } from './components/Sidebar';
 import { Menu, MenuItem } from './components/Menu';
 import { Editor } from './features/notes/Editor';
 import { ReportView } from './features/report/ReportView';
+import { SearchPalette } from './features/search/SearchPalette';
 import { BackupDialog } from './features/backup/BackupDialog';
 import { lastBackup } from './features/backup/backup';
 import { importPdf } from './features/pdf/pdfjs';
+import { descendants, folderPath } from './lib/folders';
 import { useTheme } from './lib/theme';
 import { useSettings } from './lib/settings';
 
@@ -18,20 +20,28 @@ export default function App() {
   const { hefter, toggleHefter } = useSettings();
   const [open, setOpen] = useState(() => window.innerWidth >= 1024);   // Desktop: Sidebar offen, Tablet: eingeklappt
   const [view, setView] = useState<View>('notes');
-  const [filter, setFilter] = useState<Filter>({ q: '' });
+  const [filter, setFilter] = useState<Filter>({});
   const [docId, setDocId] = useState<number | null>(null);
+  const [targetPage, setTargetPage] = useState<number | null>(null);
+  const openDoc = (id: number, page?: number) => { setView('notes'); setDocId(id); setTargetPage(page ?? null); };
   const [scan, setScan] = useState(false);
   const [backup, setBackup] = useState(false);
+  const [search, setSearch] = useState(false);
   const [busy, setBusy] = useState(false);
   const pdfInput = useRef<HTMLInputElement>(null);
   useEffect(() => { requestPersistence(); }, []);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearch(true); } };
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
+  }, []);
 
   const docs = useLiveQuery(async () => {
     const all = await db.docs.orderBy('updatedAt').reverse().toArray();
-    const q = filter.q.toLowerCase();
+    const ids = filter.folderId ? new Set(descendants(await db.folders.toArray(), filter.folderId)) : null;
     return all.filter(d => (!filter.subjectId || d.subjectId === filter.subjectId) && (!filter.teacherId || d.teacherId === filter.teacherId)
-      && (!filter.status || d.status === filter.status) && (!q || (d.title + ' ' + d.tags.join(' ') + ' ' + d.text).toLowerCase().includes(q)));
+      && (!filter.status || d.status === filter.status) && (!ids || (d.folderId != null && ids.has(d.folderId))));
   }, [filter]) ?? [];
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
   const activeSubject = subjects.find(x => x.id === filter.subjectId);
   const docCount = useLiveQuery(() => db.docs.count(), []) ?? 0;
@@ -39,7 +49,7 @@ export default function App() {
 
   const newNote = async () => {
     const now = Date.now();
-    const id = (await db.docs.add({ kind: 'note', title: 'Neue Notiz', folderId: null, subjectId: filter.subjectId, teacherId: filter.teacherId, tags: [], status: 'neu',
+    const id = (await db.docs.add({ kind: 'note', title: 'Neue Notiz', folderId: filter.folderId ?? null, subjectId: filter.subjectId, teacherId: filter.teacherId, tags: [], status: 'neu',
       date: new Date().toISOString().slice(0, 10), paper: 'lined', text: '', pageCount: 1, createdAt: now, updatedAt: now })) as number;
     await db.pages.add({ docId: id, index: 0, strokes: [], textBoxes: [], shapes: [] });
     setView('notes'); setDocId(id);
@@ -47,7 +57,7 @@ export default function App() {
   const onPdfs = async (files: FileList | File[]) => {
     const pdfs = [...files].filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)); if (!pdfs.length) return;
     setBusy(true);
-    try { let last = 0; for (const f of pdfs) last = await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId }); setView('notes'); setDocId(last); }
+    try { let last = 0; for (const f of pdfs) last = await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId, folderId: filter.folderId }); setView('notes'); setDocId(last); }
     catch (e) { alert('PDF konnte nicht importiert werden: ' + (e as Error).message); } finally { setBusy(false); }
   };
 
@@ -55,8 +65,7 @@ export default function App() {
     <div className="h-full flex flex-col" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onPdfs(e.dataTransfer.files); }}>
       <header className="flex items-center gap-2 px-2 h-14 shrink-0 border-b border-[var(--line)]">
         <button className="touch-target text-xl" onClick={() => setOpen(!open)} aria-label="Menü">☰</button>
-        <input className="touch-target flex-1 max-w-xl px-4 rounded-xl bg-[var(--surface)] outline-none" placeholder="🔍 Titel, Tags, Text durchsuchen…" value={filter.q}
-          onChange={e => { setFilter({ ...filter, q: e.target.value }); if (view !== 'notes') setView('notes'); }} />
+        <button className="touch-target flex-1 max-w-xl px-4 rounded-xl bg-[var(--surface)] text-left text-[var(--muted)] flex items-center gap-2" onClick={() => setSearch(true)}>🔍 <span className="flex-1 truncate">Alles durchsuchen…</span><kbd className="hidden md:inline text-xs border border-[var(--line)] rounded px-1.5">Strg K</kbd></button>
         <span className="flex-1" />
         <Menu align="right" width="w-60" button={<span className="font-medium">{busy ? 'Importiere…' : '＋ Neu'}</span>} className="bg-[var(--accent)] !text-black hover:!bg-[var(--accent)] hover:brightness-110">
           {close => <>
@@ -84,26 +93,27 @@ export default function App() {
         {view === 'report' ? <ReportView /> : <>
           <div className={`${docId && 'hidden md:flex'} w-full md:w-64 xl:w-72 shrink-0 border-r border-[var(--line)] flex-col min-h-0 flex`}>
             <div className="px-4 py-2.5 text-sm font-semibold" style={{ background: activeSubject?.color ?? 'var(--surface)', color: activeSubject ? '#000' : 'var(--muted)' }}>
-              {activeSubject ? `Hefter · ${activeSubject.name}` : 'Alle Blätter'} <span className="font-normal opacity-70">({docs.length})</span></div>
+              {[activeSubject && `Hefter · ${activeSubject.name}`, filter.folderId && `📁 ${folderPath(folders, filter.folderId)}`].filter(Boolean).join('  ·  ') || 'Alle Blätter'} <span className="font-normal opacity-70">({docs.length})</span></div>
             <ul className="flex-1 overflow-y-auto">
               {docs.map(d => {
                 const s = subjects.find(x => x.id === d.subjectId);
-                return <li key={d.id}><button onClick={() => setDocId(d.id!)} className={`w-full text-left px-3 py-2.5 hover:bg-[var(--surface)] ${d.id === docId ? 'bg-[var(--surface)]' : ''}`} style={{ borderLeft: `6px solid ${s?.color ?? 'transparent'}` }}>
+                return <li key={d.id}><button draggable onDragStart={e => e.dataTransfer.setData('text/docid', String(d.id))} onClick={() => setDocId(d.id!)} className={`w-full text-left px-3 py-2.5 hover:bg-[var(--surface)] ${d.id === docId ? 'bg-[var(--surface)]' : ''}`} style={{ borderLeft: `6px solid ${s?.color ?? 'transparent'}` }}>
                   <div className="truncate">{d.kind === 'pdf' ? '📄 ' : ''}{d.title}</div>
-                  <div className="text-xs text-[var(--muted)] truncate">{[s?.name, d.date.split('-').reverse().join('.'), `${d.pageCount} S.`].filter(Boolean).join(' · ')}</div>
+                  <div className="text-xs text-[var(--muted)] truncate">{[s?.name, d.folderId ? '📁 ' + (folders.find(f => f.id === d.folderId)?.name ?? '') : '', d.date.split('-').reverse().join('.'), `${d.pageCount} S.`].filter(Boolean).join(' · ')}</div>
                 </button></li>;
               })}
               {!docs.length && <li className="p-4 text-[var(--muted)] text-sm">Hier ist noch nichts. Starte mit <b>＋ Neu</b> oben rechts.</li>}
             </ul>
           </div>
           {docId
-            ? <div className="flex-1 flex flex-col min-w-0"><button className="md:hidden touch-target text-left px-3 border-b border-[var(--line)]" onClick={() => setDocId(null)}>← Liste</button><Editor key={docId} docId={docId} onClose={() => setDocId(null)} /></div>
+            ? <div className="flex-1 flex flex-col min-w-0"><button className="md:hidden touch-target text-left px-3 border-b border-[var(--line)]" onClick={() => setDocId(null)}>← Liste</button><Editor key={`${docId}-${targetPage ?? 0}`} docId={docId} targetPage={targetPage} onOpenDoc={openDoc} onClose={() => setDocId(null)} /></div>
             : <div className="hidden md:grid flex-1 place-items-center text-[var(--muted)]">Blatt auswählen oder mit ＋ Neu anlegen</div>}
         </>}
       </div>
 
+      {search && <SearchPalette onClose={() => setSearch(false)} onOpenDoc={(id, page) => { setSearch(false); openDoc(id, page); }} onOpenFolder={id => { setSearch(false); setView('notes'); setFilter({ folderId: id }); setDocId(null); }} />}
       {backup && <BackupDialog onClose={() => setBackup(false)} onImported={() => setDocId(null)} />}
-      {scan && <Suspense fallback={null}><Scanner onClose={() => setScan(false)} onDone={async f => { setView('notes'); setDocId(await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId })); }} /></Suspense>}
+      {scan && <Suspense fallback={null}><Scanner onClose={() => setScan(false)} onDone={async f => { setView('notes'); setDocId(await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId, folderId: filter.folderId })); }} /></Suspense>}
     </div>
   );
 }

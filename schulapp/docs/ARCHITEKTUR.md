@@ -28,10 +28,10 @@
 ## Phasen
 1. **Fundament** ✅ Gerüst, PWA, Schema, Theme, Shell, Stift/Textmarker/Radierer, Papiertypen, Filter-Sidebar
 2. ✅ **Notiz-Editor** (außer Lasso): mehrere Seiten, Undo/Redo, Formen, Textfelder, Lasso, Zoom/Pan, Autosave, Cornell-Feinschliff
-3. **Organisation**: Ordnerbaum, Fächer/Lehrer/Tags verwalten, Metadaten-Editor, Filter-Presets
+3. ✅ **Organisation** (Ordnerbaum mit Drag & Drop): Ordnerbaum, Fächer/Lehrer/Tags verwalten, Metadaten-Editor, Filter-Presets
 4. ✅ **PDF**: Import, Seitenrendering, Annotation-Layer, Export mit pdf-lib
-5. **Links**: `[[…]]`-Verlinkung, Link-Rechtecke in Notiz/PDF, Backlink-Panel, Graph-Ansicht
-6. **Suche**: FlexSearch-Index, PDF-Textextraktion, globale Suche (Cmd/Ctrl+K)
+5. ✅ **Links** (Link-Werkzeug, Backlinks, [[Titel]]-Erwähnungen): `[[…]]`-Verlinkung, Link-Rechtecke in Notiz/PDF, Backlink-Panel, Graph-Ansicht
+6. ✅ **Suche** (Strg+K, Snippets, Ordner/Fach/Lehrer/Tags/PDF-Text): FlexSearch-Index, PDF-Textextraktion, globale Suche (Cmd/Ctrl+K)
 7. ✅ **Berichtsheft** (Standardvorlage + eigene .docx, Platzhalter, Mitschriften-Übernahme, Vorschau, PDF per Druck): .docx-Vorlage hochladen, Platzhalter-Erkennung, Formular (KW, Datum, Tätigkeiten, Schule, Stunden), Download .docx/PDF, Stichpunkt-Übernahme aus Wochen-Mitschriften
 8. **Even G2 Export**: Notiz → kompakte Stichpunkte (Markdown/Plain, Zeichenlimit) → Zwischenablage, Share-Sheet (Web Share API), `.txt`/`.md`-Download
 9. ✅ **Backup**: ZIP-Export/Import, automatische Erinnerung, persistenter Speicher
