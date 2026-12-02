@@ -21,7 +21,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
   const [mode, setMode] = useState<Mode>('check');
   const [extra, setExtra] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false); const [note, setNote] = useState(''); const [info, setInfo] = useState('');
   const [answer, setAnswer] = useState(''); const [err, setErr] = useState('');
   const ac = useRef<AbortController | null>(null);
   useEffect(() => () => ac.current?.abort(), []);
@@ -44,16 +44,18 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
     ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n`
     : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
   const run = async () => {
-    setBusy(true); setErr(''); setAnswer(''); ac.current = new AbortController();
+    setBusy(true); setErr(''); setAnswer(''); setInfo(''); ac.current = new AbortController();
     try {
+      const t0 = performance.now(); setInfo('Bilder werden erstellt…');
       const imgs = await buildImages();
+      const t1 = performance.now(); setInfo('Warte auf die KI…');
       const prompt = prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${doc.title}.`;
-      setAnswer(await askGemini(imgs, prompt, ac.current.signal));
+      let first = true;
+      setAnswer(await askGemini(imgs, prompt, ac.current.signal, t => { setAnswer(t); if (first) { first = false; setInfo(`Bilder: ${((t1 - t0) / 1000).toFixed(1)} s · erste Antwort nach ${((performance.now() - t1) / 1000).toFixed(1)} s (${cfg.model})`); } }));
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
   const promptText = () => prefix() + MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '');
-  const [note, setNote] = useState('');
   /** Seite als Bild an die Gemini-App/Website geben (nutzt dein Gemini-Abo statt API-Key) */
   const sendApp = async () => {
     setBusy(true); setErr(''); setNote('');
@@ -122,6 +124,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             {busy && <button className={btn} onClick={() => ac.current?.abort()}>Abbrechen</button>}
             <span className="flex-1" /><button className="text-sm underline text-[var(--muted)]" onClick={() => setSetup(true)}>Einstellungen</button>
           </div>
+          {info && busy && <div className="text-xs text-[var(--muted)]">{info}</div>}
           <p className="text-xs text-[var(--muted)]">Die Seite wird als Bild an Google Gemini gesendet. Die KI kann sich irren, besonders bei Handschrift und Rechnungen – wichtige Ergebnisse selbst gegenprüfen.</p>
         </>}
 
@@ -134,6 +137,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
           {note && <div className="text-xs text-[var(--muted)]">{note}</div>}
         </div>
         {err && <div className="text-sm text-red-500 whitespace-pre-wrap">❌ {err}</div>}
+        {answer && !busy && info && <div className="text-xs text-[var(--muted)]">{info}</div>}
         {answer && <div className="text-sm whitespace-pre-wrap rounded-xl bg-[var(--surface)] p-3 select-text">{answer}</div>}
         {answer && <button className={`${btn} self-start text-sm`} onClick={() => navigator.clipboard.writeText(answer)}>📋 Antwort kopieren</button>}
       </div>

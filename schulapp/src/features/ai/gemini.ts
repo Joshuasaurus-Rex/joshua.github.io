@@ -14,12 +14,12 @@ export type Mode = keyof typeof MODES;
 
 const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, so kurz wie möglich und ohne Floskeln, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
 
-export async function askGemini(images: string[], prompt: string, signal?: AbortSignal): Promise<string> {
+export async function askGemini(images: string[], prompt: string, signal?: AbortSignal, onText?: (t: string) => void): Promise<string> {
   const { key, model } = getAi();
   if (!key) throw new Error('Kein API-Key eingetragen.');
   let r: Response;
   try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
@@ -35,9 +35,25 @@ export async function askGemini(images: string[], prompt: string, signal?: Abort
     else if (r.status === 400 && /API key/i.test(m)) m = 'API-Key ungültig. ' + m;
     throw new Error(m || `Fehler ${r.status}`);
   }
-  const j = await r.json();
-  const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('').trim();
-  if (!text) throw new Error(j.promptFeedback?.blockReason ? `Von der KI blockiert (${j.promptFeedback.blockReason}).` : 'Leere Antwort.');
+  // Server-Sent Events: Antwort erscheint, sobald Teile eintreffen
+  const reader = r.body!.getReader(), dec = new TextDecoder();
+  let buf = '', text = '', block = '';
+  const eat = (line: string) => {
+    if (!line.startsWith('data:')) return;
+    try {
+      const j = JSON.parse(line.slice(5));
+      if (j.promptFeedback?.blockReason) block = j.promptFeedback.blockReason;
+      for (const part of j.candidates?.[0]?.content?.parts ?? []) if (part.text && !part.thought) { text += part.text; onText?.(text); }
+    } catch { /* unvollständige Zeile */ }
+  };
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i; while ((i = buf.indexOf('\n')) >= 0) { eat(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
+  }
+  eat(buf.trim());
+  text = text.trim();
+  if (!text) throw new Error(block ? `Von der KI blockiert (${block}).` : 'Leere Antwort.');
   return text;
 }
 
