@@ -16,7 +16,7 @@ export interface Plan { imgs: string[]; nTask: number; nOwn: number }
 const asContent = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 
 /** Bilder in Reihenfolge: [Aufgabenseiten…, meine Seiten…]. Ohne Angabe: Lösungsblatt → zugehöriges Arbeitsblatt (alle Seiten), sonst nur die Seite selbst. */
-export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts: { task?: { doc: Doc; from: number; to: number } | null; ownTo?: number } = {}): Promise<Plan> {
+export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts: { task?: { doc: Doc; from: number; to: number } | null; ownFrom?: number; ownTo?: number } = {}): Promise<Plan> {
   let task = opts.task;
   if (task === undefined && doc.role === 'loesung' && doc.pairId) {
     const d = await db.docs.get(doc.pairId); if (d) task = { doc: d, from: 1, to: Math.min(d.pageCount, 8) };
@@ -28,7 +28,10 @@ export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts
     for (const tp of tps) imgs.push(await renderPageJpeg(task.doc, tp, asContent(tp)));
     nTask = tps.length;
   }
-  const own = (await db.pages.where('docId').equals(doc.id!).sortBy('index')).filter(x => x.index >= page.index && x.index <= (opts.ownTo ?? page.index + 1) - 1);
+  // Lösungsblatt: standardmäßig ALLE Seiten (Lösungen gehen oft über mehrere Seiten); sonst nur die gewählte/sichtbare Seite
+  const all = doc.role === 'loesung';
+  const from = opts.ownFrom ?? (all ? 1 : page.index + 1), to = opts.ownTo ?? (all ? Infinity : page.index + 1);
+  const own = (await db.pages.where('docId').equals(doc.id!).sortBy('index')).filter(x => x.index + 1 >= from && x.index + 1 <= to);
   for (const p of own) imgs.push(await renderPageJpeg(doc, p, p.id === page.id ? content : asContent(p)));
   if (imgs.length > 8) throw new Error('Maximal 8 Seiten auf einmal.');
   return { imgs, nTask, nOwn: own.length || 1 };
