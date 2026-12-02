@@ -94,17 +94,10 @@ export function AiDialog({ doc, page, content, autoRun, onClose }: { doc: Doc; p
           {(mode === 'check' || mode === 'solution') && <div className="flex flex-wrap gap-1.5 items-center text-sm"><span className="text-[var(--muted)]">Aufgabenart</span>
             {(Object.keys(KINDS) as Kind[]).map(k => <button key={k} className={`touch-target px-3 rounded-xl text-sm bg-[var(--surface)] ${kind === k ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => { setKind(k); localStorage.setItem('ai.kind', k); }}>{KINDS[k].label}</button>)}</div>}
           <input className={inp} placeholder="Optional: eigene Frage, z. B. „Nur Aufgabe 3 prüfen“" value={extra} onChange={e => setExtra(e.target.value)} onKeyDown={e => e.key === 'Enter' && !busy && sendApp()} />
-          <div className="flex flex-col gap-2 rounded-xl border border-[var(--accent)]/60 p-3">
-            <button className={`${btn} bg-[var(--accent)] !text-black font-medium w-full`} disabled={busy} onClick={sendApp}>📤 An Gemini senden (mit deinem Abo)</button>
-            <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" defaultChecked={getOpenWeb()} onChange={e => setOpenWeb(e.target.checked)} /> Am PC zusätzlich gemini.google.com im Browser öffnen (aus, wenn du die Gemini-App nutzt)</label>
-            <div className="text-xs text-[var(--muted)]">Tablet: Teilen-Menü → Gemini-App, die Frage ist schon dabei. PC: Bild wird kopiert, dann in Gemini mit Strg+V einfügen.</div>
-            <div className="flex gap-2 items-center"><button className="text-sm underline text-[var(--muted)]" onClick={async () => { const t = lastPrompt.current || promptFor(await plan(true), true); await navigator.clipboard.writeText(t); setNote('Frage-Text kopiert.'); }}>📋 Frage kopieren</button></div>
-            {note && <div className="text-xs text-[var(--muted)]">{note}</div>}
-          </div>
-          <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] p-3">
+          <div className={`flex flex-col gap-2 rounded-xl border p-3 ${cfg.key ? 'border-[var(--accent)]/60' : 'border-[var(--line)]'}`}>
             <div className="flex gap-2 items-center flex-wrap">
               {cfg.key
-                ? <button className={btn} disabled={busy} onClick={run}>{busy ? 'Prüfe…' : '🤖 Direkt hier prüfen (API)'}</button>
+                ? <button className={`${btn} bg-[var(--accent)] !text-black font-medium`} disabled={busy} onClick={run}>{busy ? 'Prüfe…' : '🤖 Direkt hier prüfen (empfohlen für mehrere Seiten)'}</button>
                 : <button className={btn} onClick={() => setSetup(true)}>🔑 API-Key einrichten (optional)</button>}
               {busy && <button className={btn} onClick={() => ac.current?.abort()}>Abbrechen</button>}
               {cfg.key && <span className="flex-1" />}{cfg.key && <button className="text-sm underline text-[var(--muted)]" onClick={() => setSetup(true)}>Einstellungen</button>}
@@ -112,8 +105,15 @@ export function AiDialog({ doc, page, content, autoRun, onClose }: { doc: Doc; p
             <label className="flex items-center gap-2 text-sm"><span className="text-[var(--muted)]">Modell</span>
             {models.length ? <select className={`${inp} !w-auto flex-1`} value={cfg.model} onChange={e => { setAi(cfg.key, e.target.value); setCfg(getAi()); }}>{models.map(m => <option key={m}>{m}</option>)}</select>
               : <span className="flex-1">{cfg.model} <span className="text-[var(--muted)]">(Liste wird geladen…)</span></span>}</label>
-            <div className="text-xs text-[var(--muted)]">Kostenloser API-Key: nur ca. 20 Anfragen pro Tag und Modell, Antwort erscheint direkt in der App.</div>
+            <div className="text-xs text-[var(--muted)]">Sendet jede Seite als einzelnes Bild in voller Größe – so wird Handschrift gut gelesen. Kostenloser API-Key: ca. 20 Anfragen pro Tag und Modell.</div>
             {info && busy && <div className="text-xs text-[var(--muted)]">{info}</div>}
+          </div>
+          <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] p-3">
+            <button className={`${btn} w-full`} disabled={busy} onClick={sendApp}>📤 An Gemini-App senden (nur für 1–2 Seiten)</button>
+            <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" defaultChecked={getOpenWeb()} onChange={e => setOpenWeb(e.target.checked)} /> Am PC zusätzlich gemini.google.com im Browser öffnen (aus, wenn du die Gemini-App nutzt)</label>
+            <div className="text-xs text-[var(--muted)]">Tablet: Teilen-Menü → Gemini-App, die Frage ist schon dabei. PC: Bild wird kopiert, dann in Gemini mit Strg+V einfügen.</div>
+            <div className="flex gap-2 items-center"><button className="text-sm underline text-[var(--muted)]" onClick={async () => { const t = lastPrompt.current || promptFor(await plan(true), true); await navigator.clipboard.writeText(t); setNote('Frage-Text kopiert.'); }}>📋 Frage kopieren</button></div>
+            {note && <div className="text-xs text-[var(--muted)]">{note}</div>}
           </div>
           <p className="text-xs text-[var(--muted)]">Die Seiten werden als Bild an Google Gemini gesendet. Die KI kann sich irren, besonders bei Handschrift und Rechnungen – wichtige Ergebnisse selbst gegenprüfen.</p>
         </>}
