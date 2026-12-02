@@ -5,14 +5,14 @@ export const getAi = () => ({ key: localStorage.getItem(K) ?? '', model: localSt
 export const setAi = (key: string, model: string) => { localStorage.setItem(K, key.trim()); localStorage.setItem(M, model.trim() || DEFAULT_MODEL); };
 
 export const MODES = {
-  check: 'Prüfe die Aufgaben und Ergebnisse auf dieser Seite. Sage zu jeder Aufgabe, ob sie richtig oder falsch ist. Bei Fehlern erkläre kurz, wo der Fehler liegt, und gib einen Hinweis zur Korrektur – aber nicht gleich die komplette Musterlösung.',
+  check: 'Prüfe meine Ergebnisse. Antworte SEHR KURZ: pro Aufgabe genau eine Zeile im Format „Aufgabe 1: ✅“ oder „Aufgabe 2: ❌ – <ein kurzer Satz, was falsch ist>“. Kein Lob, keine Einleitung, kein Fazit, keine Hinweise zu Form, Schreibweise oder Rundung (außer das Ergebnis ist dadurch wirklich falsch). Wenn alles stimmt, schreibe nur „Alles richtig ✅“.',
   solution: 'Prüfe die Aufgaben und Ergebnisse auf dieser Seite und zeige bei Fehlern den korrekten Lösungsweg Schritt für Schritt.',
   feedback: 'Gib Feedback zu dem Text auf dieser Seite: Inhalt, Verständlichkeit, Rechtschreibung und Fachbegriffe. Nenne konkrete Verbesserungen.',
   explain: 'Erkläre die Inhalte dieser Seite einfach und verständlich, so dass man sie fürs Lernen nutzen kann. Fasse am Ende die wichtigsten Punkte in Stichpunkten zusammen.',
 } as const;
 export type Mode = keyof typeof MODES;
 
-const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, knapp und klar, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
+const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, so kurz wie möglich und ohne Floskeln, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
 
 export async function askGemini(images: string[], prompt: string, signal?: AbortSignal): Promise<string> {
   const { key, model } = getAi();
