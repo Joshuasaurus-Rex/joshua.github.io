@@ -100,7 +100,7 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
           <span className="text-[var(--muted)]">{filtersOpen ? '▾' : '▸'}</span></button>
         {filtersOpen && <>
           <div className="text-xs text-[var(--muted)] px-1">Blatt-Typ</div>
-          <div className="flex flex-wrap gap-1.5">{([['arbeitsblatt', '📝 Arbeitsblätter'], ['loesung', '✅ Lösungen']] as const).map(([r, l]) => <button key={r} className={chip(filter.role === r)} onClick={() => go('notes', { role: filter.role === r ? undefined : r })}>{l}</button>)}</div>
+          <div className="flex flex-wrap gap-1.5">{([['arbeitsblatt', '📝 Arbeitsblätter'], ['loesung', '✅ Lösungen'], ['ausgefuellt', '✍ Bearbeitet']] as const).map(([r, l]) => <button key={r} className={chip(filter.role === r)} onClick={() => go('notes', { role: filter.role === r ? undefined : r })}>{l}</button>)}</div>
           <div className="text-xs text-[var(--muted)] px-1">Lernstatus</div>
           <div className="flex flex-wrap gap-1.5">{STATUS.map(s => <button key={s} className={chip(filter.status === s)} onClick={() => go('notes', { status: filter.status === s ? undefined : s })}>{s}</button>)}</div>
           <div className="flex items-center px-1 mt-1"><span className="text-xs text-[var(--muted)] flex-1">Lehrer</span>

@@ -179,8 +179,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     const p = visiblePage(); if (!p || !doc) return; setSharing(true); setToast('');
     try {
       const pl = await buildPlan(doc, p, cur(p)), pr = loadPrefs();
-      const msg = await sendToGeminiApp(pl, doc.title, buildPrompt({ ...pr, subject: subjects.find(x => x.id === doc.subjectId)?.name, title: doc.title, plan: pl, stitched: true }));
-      setToast(`${pl.nTask + pl.nOwn} Seite(n) gesendet (${pl.nTask ? pl.nTask + ' Aufgaben + ' : ''}${pl.nOwn} ${doc.role === 'loesung' ? 'Lösungen' : 'eigene'}). ${msg}`);
+      const msg = await sendToGeminiApp(pl, doc.title, buildPrompt({ ...pr, subject: subjects.find(x => x.id === doc.subjectId)?.name, title: doc.title, plan: pl, stitched: true, filled: doc.role === 'ausgefuellt' }));
+      setToast(`${pl.nTask + pl.nOwn} Seite(n) gesendet (${pl.nTask ? pl.nTask + ' Aufgaben + ' : ''}${pl.nOwn} ${doc.role === 'loesung' ? 'Lösungen' : 'bearbeitet'}). ${msg}`);
     } catch (e) { if ((e as Error).name !== 'AbortError') setToast('❌ ' + (e as Error).message); } finally { setSharing(false); setTimeout(() => setToast(''), 12000); }
   };
   const [exporting, setExporting] = useState(false);
@@ -222,7 +222,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
             <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Ordner</span><select className={field} value={doc.folderId ?? ''} onChange={e => patch({ folderId: e.target.value ? +e.target.value : null })}>
               <option value="">– (kein Ordner)</option>{flatTree(folders).map(({ folder, depth }) => <option key={folder.id} value={folder.id}>{'\u00A0\u00A0'.repeat(depth)}📁 {folder.name}</option>)}</select></label>
             <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Blatt-Typ</span><select className={field} value={doc.role ?? ''} onChange={e => patch({ role: (e.target.value || undefined) as DocRole | undefined, ...(e.target.value === 'loesung' ? {} : { pairId: undefined }) })}>
-              <option value="">–</option><option value="arbeitsblatt">📝 Arbeitsblatt (Aufgaben)</option><option value="loesung">✅ Lösungsblatt (meine Lösungen)</option></select></label>
+              <option value="">–</option><option value="arbeitsblatt">📝 Arbeitsblatt (Aufgaben)</option><option value="loesung">✅ Lösungsblatt (meine Lösungen, extra Blatt)</option><option value="ausgefuellt">✍ Direkt beschriebenes Arbeitsblatt</option></select></label>
             {doc.role === 'loesung' && <label className="flex flex-col gap-1"><span className="text-[var(--muted)]">Gehört zu Arbeitsblatt</span><select className={field} value={doc.pairId ?? ''} onChange={e => patch({ pairId: e.target.value ? +e.target.value : undefined })}>
               <option value="">–</option>{allDocs.filter(d => d.id !== docId && d.role !== 'loesung').map(d => <option key={d.id} value={d.id}>{d.title}</option>)}</select></label>}
             {doc.role !== 'loesung' && <button className="touch-target rounded-xl bg-[var(--surface)] hover:brightness-125" onClick={newSolution}>➕ Lösungsblatt dazu anlegen</button>}

@@ -29,7 +29,7 @@ export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts
     nTask = tps.length;
   }
   // Lösungsblatt: standardmäßig ALLE Seiten (Lösungen gehen oft über mehrere Seiten); sonst nur die gewählte/sichtbare Seite
-  const all = doc.role === 'loesung';
+  const all = doc.role === 'loesung' || doc.role === 'ausgefuellt';
   const from = opts.ownFrom ?? (all ? 1 : page.index + 1), to = opts.ownTo ?? (all ? Infinity : page.index + 1);
   const own = (await db.pages.where('docId').equals(doc.id!).sortBy('index')).filter(x => x.index + 1 >= from && x.index + 1 <= to);
   for (const p of own) imgs.push(await renderPageJpeg(doc, p, p.id === page.id ? content : asContent(p)));
@@ -37,15 +37,16 @@ export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts
   return { imgs, nTask, nOwn: own.length || 1 };
 }
 
-export function buildPrompt(o: { mode: Mode; kind: Kind; extra?: string; subject?: string; title: string; plan: Plan; stitched?: boolean }): string {
-  const { mode, kind, extra, subject, title, plan: { nTask, nOwn }, stitched } = o;
+export function buildPrompt(o: { mode: Mode; kind: Kind; extra?: string; subject?: string; title: string; plan: Plan; stitched?: boolean; filled?: boolean }): string {
+  const { mode, kind, extra, subject, title, plan: { nTask, nOwn }, stitched, filled } = o;
   const prefix = stitched && nTask + nOwn > 1
     ? `Du bekommst EIN Bild mit ${nTask + nOwn} Seite(n) untereinander, getrennt durch beschriftete Balken.${nTask ? ` Die ersten ${nTask} Seite(n) („AUFGABENBLATT“) sind die Aufgaben, die folgenden ${nOwn} („MEINE LÖSUNGEN“) sind meine handschriftliche Bearbeitung dazu. Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.` : ' Sie gehören zusammen.'}\n\n`
     : nTask
       ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n`
       : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
   const kindText = (mode === 'check' || mode === 'solution' ? `\n\nAufgabenart (hat Vorrang vor dem Zeilenformat oben, falls es sich widerspricht): ${KINDS[kind].text}` : '') + (subject ? `\n\nFach: ${subject}.` : '');
-  return prefix + MODES[mode] + kindText + (extra?.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${title}.`;
+  const filledText = filled && !nTask ? 'Das ist ein Arbeitsblatt: Die Aufgaben sind gedruckt, meine Antworten habe ich handschriftlich direkt auf das Blatt geschrieben. Beurteile meine handschriftlichen Antworten zu den gedruckten Aufgaben.\n\n' : '';
+  return filledText + prefix + MODES[mode] + kindText + (extra?.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${title}.`;
 }
 
 /** Alle Seiten untereinander zu EINEM Bild (mit Balken „AUFGABENBLATT“/„MEINE LÖSUNGEN“), damit Apps, die nur ein Bild annehmen, alles bekommen. */
