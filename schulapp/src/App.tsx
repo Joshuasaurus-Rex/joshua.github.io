@@ -4,6 +4,8 @@ import { db, requestPersistence } from './db/db';
 import { lazy, Suspense } from 'react';
 import { useSettings } from './lib/settings';
 import { Sidebar, type Filter } from './components/Sidebar';
+import { BackupDialog } from './features/backup/BackupDialog';
+import { lastBackup } from './features/backup/backup';
 import { importPdf } from './features/pdf/pdfjs';
 import { Editor } from './features/notes/Editor';
 import { useTheme } from './lib/theme';
@@ -13,6 +15,9 @@ const Scanner = lazy(() => import('./features/scan/Scanner'));
 export default function App() {
   const { hefter, toggleHefter } = useSettings();
   const [scan, setScan] = useState(false);
+  const [backup, setBackup] = useState(false);
+  const docCount = useLiveQuery(() => db.docs.count(), []) ?? 0;
+  const backupDue = docCount > 0 && Date.now() - lastBackup() > 7 * 864e5;
   const { mode, toggle } = useTheme();
   const [open, setOpen] = useState(() => window.innerWidth >= 1024);   // Desktop: Sidebar offen, Tablet: eingeklappt
   const [filter, setFilter] = useState<Filter>({ q: '' });
@@ -58,6 +63,7 @@ export default function App() {
           <label className="touch-target px-4 rounded-xl bg-[var(--surface)] grid place-items-center cursor-pointer">{busy ? 'Importiere…' : '📄 PDF'}
             <input type="file" accept="application/pdf,.pdf" multiple hidden onChange={e => { onPdfs(e.target.files!); e.target.value = ''; }} /></label>
           <span className="flex-1" />
+          <button className="touch-target px-3 text-xl relative" onClick={() => setBackup(true)} title="Backup / Wiederherstellen">💾{backupDue && <i className="absolute top-2 right-1 w-2.5 h-2.5 rounded-full bg-amber-500" />}</button>
           <button className={`touch-target px-3 text-xl ${hefter ? '' : 'opacity-40'}`} onClick={toggleHefter} title="Hefter-Look (Lochung, Heftrücken)">📒</button>
           <button className="touch-target px-3 text-xl" onClick={toggle} aria-label="Dark/Light">{mode === 'dark' ? '☀️' : '🌙'}</button>
         </header>
@@ -81,6 +87,7 @@ export default function App() {
             : <div className="hidden md:grid flex-1 place-items-center text-[var(--muted)]">Notiz auswählen oder neu anlegen</div>}
         </div>
       </main>
+      {backup && <BackupDialog onClose={() => setBackup(false)} onImported={() => setDocId(null)} />}
       {scan && <Suspense fallback={null}><Scanner onClose={() => setScan(false)} onDone={async f => { setDocId(await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId })); }} /></Suspense>}
     </div>
   );
