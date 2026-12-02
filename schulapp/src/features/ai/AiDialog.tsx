@@ -14,7 +14,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const [setup, setSetup] = useState(false);
   const allDocs = useLiveQuery(() => db.docs.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const [taskDoc, setTaskDoc] = useState<number | ''>(doc.role === 'loesung' && doc.pairId ? doc.pairId : ''); const [taskFrom, setTaskFrom] = useState(1); const [taskTo, setTaskTo] = useState(1);
-  const isSol = doc.role === 'loesung';
+  const isSol = doc.role === 'loesung' || doc.role === 'ausgefuellt';
   const [ownFrom, setOwnFrom] = useState(isSol ? 1 : page.index + 1); const [ownTo, setOwnTo] = useState(isSol ? 9999 : page.index + 1);   // meine Seiten (Lösungsblatt: standardmäßig alle)
   const ownDocPages = useLiveQuery(() => db.pages.where('docId').equals(doc.id!).sortBy('index'), [doc.id]) ?? [];
   const taskDocRec = allDocs.find(d => d.id === taskDoc);
@@ -33,7 +33,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   useEffect(() => () => ac.current?.abort(), []);
 
   const plan = () => buildPlan(doc, page, content, { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownFrom, ownTo });
-  const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>, stitched = false) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl, stitched });
+  const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>, stitched = false) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl, stitched, filled: doc.role === 'ausgefuellt' });
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); setInfo(''); ac.current = new AbortController();
     try {
