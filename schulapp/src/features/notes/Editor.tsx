@@ -15,6 +15,7 @@ import { LinkDialog } from './LinkDialog';
 import { LinksMenu } from './LinksMenu';
 import { storeImage } from '../../lib/images';
 import { flatTree } from '../../lib/folders';
+import { AiDialog } from '../ai/AiDialog';
 
 const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
@@ -153,6 +154,14 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     if (!confirm('Diese Notiz endgültig löschen?')) return;
     await db.pages.where('docId').equals(docId).delete(); await db.links.where('fromDocId').equals(docId).delete(); await db.docs.delete(docId); onClose();
   };
+  const [aiPage, setAiPage] = useState<Page | null>(null);
+  /** Seite, die im Scroll-Bereich am meisten sichtbar ist */
+  const visiblePage = () => {
+    const sc = scroller.current; if (!sc) return pages[0];
+    const r = sc.getBoundingClientRect(); let best = pages[0], bestV = -1;
+    for (const p of pages) { const el = sc.querySelector(`#pg-${p.index}`)?.getBoundingClientRect(); if (!el) continue; const v = Math.min(el.bottom, r.bottom) - Math.max(el.top, r.top); if (v > bestV) { bestV = v; best = p; } }
+    return best;
+  };
   const [exporting, setExporting] = useState(false);
   const doExport = async () => {
     if (!doc) return; setExporting(true);
@@ -202,6 +211,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
           </div>
         </Menu>
         <LinksMenu doc={doc} onOpen={onOpenDoc} />
+        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] hover:brightness-125 shrink-0" onClick={() => setAiPage(visiblePage() ?? null)} title="KI prüft die sichtbare Seite">🤖 Prüfen</button>
         <button className="touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
@@ -242,6 +252,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
         ); })}
         <button onClick={addPage} className="touch-target mx-auto block px-6 rounded-xl bg-[var(--accent)] text-black font-medium">+ Leere Seite</button>
       </div>
+      {aiPage && <AiDialog doc={doc} page={aiPage} content={cur(aiPage)} onClose={() => setAiPage(null)} />}
       {linkDraft && <LinkDialog fromDocId={docId} fromPage={linkDraft.index} rect={linkDraft.rect} onClose={() => setLinkDraft(null)} />}
     </div>
   );
