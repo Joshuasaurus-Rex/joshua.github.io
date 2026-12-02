@@ -25,9 +25,10 @@ export function Sidebar({ filter, setFilter, onClose }: { filter: Filter; setFil
         <input className="touch-target flex-1 min-w-0 px-4 rounded-xl bg-[var(--surface)] outline-none" placeholder="Suchen…" value={filter.q} onChange={e => setFilter({ ...filter, q: e.target.value })} />
         <button className="touch-target lg:hidden" onClick={onClose} aria-label="Schließen">✕</button>
       </div>
-      <Group title="Fach">
+      <Group title="Register / Fächer">
         {subjects.map(s => <div key={s.id} className="flex group">
-          <button className={`${chip(filter.subjectId === s.id)} flex-1`} onClick={() => toggle('subjectId', s.id)}><i className="w-3 h-3 rounded-full" style={{ background: s.color }} />{s.name}</button>
+          <button className={`touch-target pl-4 pr-3 flex-1 text-left rounded-r-2xl transition-transform hover:brightness-110 ${filter.subjectId === s.id ? 'translate-x-2 font-semibold text-black' : 'bg-[var(--surface)]'}`}
+            style={{ borderLeft: `10px solid ${s.color}`, background: filter.subjectId === s.id ? s.color : undefined }} onClick={() => toggle('subjectId', s.id)}>{s.name}</button>
           <button className="px-2 opacity-0 group-hover:opacity-60" onClick={() => del('subject', s.id!)}>✕</button></div>)}
         <input className="touch-target px-4 rounded-xl bg-transparent border border-dashed border-[var(--line)] outline-none" placeholder="+ Fach (Enter)" onKeyDown={add('subject')} />
       </Group>

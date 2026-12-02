@@ -5,6 +5,8 @@ import type { LearnStatus, Page, PageContent, Paper } from '../../db/schema';
 import { InkCanvas, LH, LW, type Tool } from '../../components/InkCanvas';
 import { PaperBackground } from '../../components/PaperBackground';
 import { Toolbar } from './Toolbar';
+import { BinderSpine, PageHoles } from '../../components/PageDecor';
+import { useSettings } from '../../lib/settings';
 import { PdfPage } from '../pdf/PdfPage';
 import { download, exportDoc } from '../pdf/export';
 
@@ -18,6 +20,7 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
   const teachers = useLiveQuery(() => db.teachers.toArray(), []) ?? [];
 
+  const hefter = useSettings(s => s.hefter);
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState('#111111');
   const [size, setSize] = useState(5);
@@ -122,11 +125,17 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
   const tagsText = useMemo(() => doc?.tags.join(', ') ?? '', [doc?.tags]);
   if (!doc) return null;
   const isPdf = doc.kind === 'pdf';
+  const subjColor = subjects.find(x => x.id === doc.subjectId)?.color ?? '#64748b';
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
+      <div className="h-1.5" style={{ background: subjColor }} />
+      <div className="flex items-center gap-2 px-2 pt-2">
+        <input key={doc.id + 't'} className={`${field} text-lg font-medium flex-1 min-w-0`} defaultValue={doc.title} onBlur={e => patch({ title: e.target.value || 'Ohne Titel' })} />
+        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
+        <button className="touch-target px-3 text-red-500 shrink-0" onClick={delDoc} title="Notiz löschen">🗑</button>
+      </div>
       <div className="flex flex-wrap items-center gap-2 p-2 border-b border-[var(--line)]">
-        <input key={doc.id + 't'} className={`${field} text-lg font-medium flex-1 min-w-48`} defaultValue={doc.title} onBlur={e => patch({ title: e.target.value || 'Ohne Titel' })} />
         <select className={field} value={doc.subjectId ?? ''} onChange={e => patch({ subjectId: e.target.value ? +e.target.value : undefined })}>
           <option value="">Fach…</option>{subjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         <select className={field} value={doc.teacherId ?? ''} onChange={e => patch({ teacherId: e.target.value ? +e.target.value : undefined })}>
@@ -136,16 +145,15 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
         <input key={doc.id + 'g'} className={`${field} w-40`} placeholder="Tags, …" defaultValue={tagsText} onBlur={e => patch({ tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })} />
         {!isPdf && <select className={field} value={doc.paper} onChange={e => patch({ paper: e.target.value as Paper })}>
           <option value="blank">Blanko</option><option value="lined">Liniert</option><option value="grid">Kariert</option><option value="cornell">Cornell</option></select>}
-        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] disabled:opacity-50" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
-        <button className="touch-target px-3 text-red-500" onClick={delDoc} title="Notiz löschen">🗑</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} />
-      <div ref={scroller} className="flex-1 overflow-auto bg-[var(--surface)] p-4">
+      <div ref={scroller} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
         {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH; return (
           <div key={p.id} className="relative mx-auto mb-6 group" style={{ width: pw * z, height: ph * z }}>
-            <div className="absolute inset-0 origin-top-left bg-white shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})` }}>
+            <div className="absolute inset-0 origin-top-left shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})`, background: isPdf ? '#fff' : '#fffdf7' }}>
               {isPdf && doc.pdfBlobId ? <PdfPage blobId={doc.pdfBlobId} pageNumber={p.index + 1} w={pw} h={ph} scale={z * dpr} /> : <PaperBackground type={doc.paper} />}
+              {hefter && <><PageHoles /><BinderSpine color={subjColor} /></>}
               <InkCanvas content={cur(p)} w={pw} h={ph} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
                 onChange={fn => change(p, fn)} onTextAt={(x, y) => addText(p, x, y)} />
               {cur(p).textBoxes.map(t => (
