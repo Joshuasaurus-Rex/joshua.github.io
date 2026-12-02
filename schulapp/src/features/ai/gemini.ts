@@ -5,7 +5,7 @@ export const getAi = () => ({ key: localStorage.getItem(K) ?? '', model: localSt
 export const setAi = (key: string, model: string) => { localStorage.setItem(K, key.trim()); localStorage.setItem(M, model.trim() || DEFAULT_MODEL); };
 
 export const MODES = {
-  check: 'Prüfe meine Ergebnisse. Antworte SEHR KURZ: pro Aufgabe genau eine Zeile im Format „Aufgabe 1: ✅“ oder „Aufgabe 2: ❌ – <ein kurzer Satz, was falsch ist>“. Kein Lob, keine Einleitung, kein Fazit, keine Hinweise zu Form, Schreibweise oder Rundung (außer das Ergebnis ist dadurch wirklich falsch). Wenn alles stimmt, schreibe nur „Alles richtig ✅“.',
+  check: 'Prüfe meine Ergebnisse. Antworte SEHR KURZ, pro Aufgabe genau eine Zeile. Richtig: „Aufgabe 1: ✅“. Falsch: „Aufgabe 2: ❌ – Ich lese: <mein Ergebnis, genau wie ich es geschrieben habe>; richtig wäre: <dein Ergebnis>“. Ist dir meine Handschrift bei einer Zahl nicht sicher lesbar, schreibe „Aufgabe 3: ❓ – ich kann <was> nicht sicher lesen“ statt zu raten. Rechne jede Aufgabe selbst nach, bevor du urteilst, und nenne ❌ nur, wenn die gelesenen Zahlen wirklich von deinem Ergebnis abweichen (Rundung im Rahmen der Genauigkeit der Aufgabe zählt nicht als Fehler). Kein Lob, keine Einleitung, kein Fazit, keine Hinweise zur Form. Wenn alles stimmt, schreibe nur „Alles richtig ✅“.',
   solution: 'Prüfe die Aufgaben und Ergebnisse auf dieser Seite und zeige bei Fehlern den korrekten Lösungsweg Schritt für Schritt.',
   feedback: 'Gib Feedback zu dem Text auf dieser Seite: Inhalt, Verständlichkeit, Rechtschreibung und Fachbegriffe. Nenne konkrete Verbesserungen.',
   explain: 'Erkläre die Inhalte dieser Seite einfach und verständlich, so dass man sie fürs Lernen nutzen kann. Fasse am Ende die wichtigsten Punkte in Stichpunkten zusammen.',
