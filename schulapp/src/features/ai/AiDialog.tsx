@@ -77,7 +77,7 @@ export function AiDialog({ doc, page, content, autoRun, onClose }: { doc: Doc; p
                 {ownDocPages.map(x => <option key={x.id} value={x.index + 1}>{x.index + 1}</option>)}</select> bis
               <select className={`${inp} !bg-[var(--bg)] !w-24`} value={Math.min(ownTo, ownDocPages.length || 1)} onChange={e => { touched.current = true; setOwnTo(+e.target.value); }}>
                 {ownDocPages.filter(x => x.index + 1 >= ownFrom).map(x => <option key={x.id} value={x.index + 1}>{x.index + 1}</option>)}</select></div>
-            <div><b>Aufgaben</b> stehen:</div>
+            <div><b>Aufgaben</b> stehen:{!taskDocRec && doc.role === 'loesung' && <span className="ml-2 text-amber-500">⚠ noch nicht gewählt – ohne Aufgabenblatt kennt die KI die Aufgaben nicht</span>}</div>
             <div className="flex gap-2">
               <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { touched.current = true; setTaskDoc(e.target.value ? +e.target.value : ''); setTaskFrom(1); setTaskTo(1); }}>
                 <option value="">– auf denselben Seiten wie meine Lösungen –</option>
