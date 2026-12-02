@@ -32,7 +32,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   useEffect(() => () => ac.current?.abort(), []);
 
   const plan = () => buildPlan(doc, page, content, { task: taskDocRec ? { doc: taskDocRec, from: taskFrom, to: taskTo } : null, ownTo });
-  const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl });
+  const promptFor = (pl: Awaited<ReturnType<typeof buildPlan>>, stitched = false) => buildPrompt({ mode, kind, extra, subject: subject?.name, title: doc.title, plan: pl, stitched });
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); setInfo(''); ac.current = new AbortController();
     try {
@@ -47,7 +47,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   /** Seiten an die Gemini-App geben (nutzt dein Gemini-Abo statt API-Key) */
   const sendApp = async () => {
     setBusy(true); setErr(''); setNote('');
-    try { const pl = await plan(); lastPrompt.current = promptFor(pl); setNote(await sendToGeminiApp(pl, doc.title, lastPrompt.current)); }
+    try { const pl = await plan(); lastPrompt.current = promptFor(pl, true); setNote(await sendToGeminiApp(pl, doc.title, lastPrompt.current)); }
     catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
@@ -93,7 +93,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             <button className={`${btn} bg-[var(--accent)] !text-black font-medium w-full`} disabled={busy} onClick={sendApp}>📤 An Gemini senden (mit deinem Abo)</button>
             <label className="flex items-center gap-2 text-xs text-[var(--muted)]"><input type="checkbox" defaultChecked={getOpenWeb()} onChange={e => setOpenWeb(e.target.checked)} /> Am PC zusätzlich gemini.google.com im Browser öffnen (aus, wenn du die Gemini-App nutzt)</label>
             <div className="text-xs text-[var(--muted)]">Tablet: Teilen-Menü → Gemini-App, die Frage ist schon dabei. PC: Bild wird kopiert, dann in Gemini mit Strg+V einfügen.</div>
-            <div className="flex gap-2 items-center"><button className="text-sm underline text-[var(--muted)]" onClick={async () => { const t = lastPrompt.current || promptFor(await plan()); await navigator.clipboard.writeText(t); setNote('Frage-Text kopiert.'); }}>📋 Frage kopieren</button></div>
+            <div className="flex gap-2 items-center"><button className="text-sm underline text-[var(--muted)]" onClick={async () => { const t = lastPrompt.current || promptFor(await plan(), true); await navigator.clipboard.writeText(t); setNote('Frage-Text kopiert.'); }}>📋 Frage kopieren</button></div>
             {note && <div className="text-xs text-[var(--muted)]">{note}</div>}
           </div>
           <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] p-3">

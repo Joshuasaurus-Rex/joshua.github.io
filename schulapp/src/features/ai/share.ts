@@ -34,45 +34,55 @@ export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts
   return { imgs, nTask, nOwn: own.length || 1 };
 }
 
-export function buildPrompt(o: { mode: Mode; kind: Kind; extra?: string; subject?: string; title: string; plan: Plan }): string {
-  const { mode, kind, extra, subject, title, plan: { nTask, nOwn } } = o;
-  const prefix = nTask
-    ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten. (Falls die Seiten als EIN Bild untereinander kommen, sind sie durch beschriftete Balken „AUFGABENBLATT“ bzw. „MEINE LÖSUNGEN“ getrennt.)\n\n`
-    : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
+export function buildPrompt(o: { mode: Mode; kind: Kind; extra?: string; subject?: string; title: string; plan: Plan; stitched?: boolean }): string {
+  const { mode, kind, extra, subject, title, plan: { nTask, nOwn }, stitched } = o;
+  const prefix = stitched && nTask + nOwn > 1
+    ? `Du bekommst EIN Bild mit ${nTask + nOwn} Seite(n) untereinander, getrennt durch beschriftete Balken.${nTask ? ` Die ersten ${nTask} Seite(n) („AUFGABENBLATT“) sind die Aufgaben, die folgenden ${nOwn} („MEINE LÖSUNGEN“) sind meine handschriftliche Bearbeitung dazu. Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.` : ' Sie gehören zusammen.'}\n\n`
+    : nTask
+      ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n`
+      : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
   const kindText = (mode === 'check' || mode === 'solution' ? `\n\nAufgabenart (hat Vorrang vor dem Zeilenformat oben, falls es sich widerspricht): ${KINDS[kind].text}` : '') + (subject ? `\n\nFach: ${subject}.` : '');
   return prefix + MODES[mode] + kindText + (extra?.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '') + `\n\nThema/Titel: ${title}.`;
 }
 
+/** Alle Seiten untereinander zu EINEM Bild (mit Balken „AUFGABENBLATT“/„MEINE LÖSUNGEN“), damit Apps, die nur ein Bild annehmen, alles bekommen. */
+async function stitch(imgs: string[], nTask: number): Promise<HTMLCanvasElement | null> {
+  const bmps = await Promise.all(imgs.map(b64 => createImageBitmap(new Blob([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))], { type: 'image/jpeg' }))));
+  const bar = bmps.length > 1 ? 56 : 0, W = Math.max(...bmps.map(b => b.width)), H = bmps.reduce((h, b) => h + b.height + bar, 0);
+  if (H > 16000) { bmps.forEach(b => b.close()); return null; }
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  let y = 0;
+  bmps.forEach((b, i) => {
+    if (bar) { g.fillStyle = i < nTask ? '#1d4ed8' : '#15803d'; g.fillRect(0, y, W, bar); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textBaseline = 'middle';
+      g.fillText(i < nTask ? `AUFGABENBLATT – Seite ${i + 1}` : `MEINE LÖSUNGEN – Seite ${i - nTask + 1}`, 20, y + bar / 2); y += bar; }
+    g.drawImage(b, 0, y); y += b.height; b.close();
+  });
+  return cv;
+}
+const toBlob = (cv: HTMLCanvasElement, type: string, q?: number) => new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('blob'))), type, q));
+const download = (f: File | Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+
 /** Bilder + Frage an die Gemini-App geben (Teilen-Menü auf dem Tablet; Zwischenablage/Download + Website am PC). Gibt einen Hinweistext zurück. */
 export async function sendToGeminiApp(plan: Plan, title: string, promptText: string): Promise<string> {
-  const { imgs, nTask } = plan;
-  const files = imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))],
-    `${imgs.length > 1 ? (i < nTask ? `Aufgaben-${i + 1}` : `Loesungen-${i - nTask + 1}`) : title.replace(/[\\/:*?"<>|]/g, '_')}.jpg`, { type: 'image/jpeg' }));
+  const { imgs, nTask } = plan, safe = title.replace(/[\\/:*?"<>|]/g, '_');
+  const cv = await stitch(imgs, nTask);          // null → zu groß, dann einzelne Dateien
   // Teilen-Menü nur auf Handy/Tablet (dort gibt es die Gemini-App); am PC bietet Windows/macOS keine Gemini-App an
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  const files = cv
+    ? [new File([await toBlob(cv, 'image/jpeg', 0.88)], `${safe}.jpg`, { type: 'image/jpeg' })]
+    : imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))], i < nTask ? `Aufgaben-${i + 1}.jpg` : `Loesungen-${i - nTask + 1}.jpg`, { type: 'image/jpeg' }));
   if (mobile && navigator.canShare?.({ files })) {
     await navigator.share({ files, text: promptText });
-    return 'Im Teilen-Menü die Gemini-App wählen. Die Frage ist schon als Text dabei.';
+    return `Im Teilen-Menü die Gemini-App wählen. ${imgs.length > 1 ? 'Alle Seiten sind in EINEM Bild. ' : ''}Die Frage ist als Text dabei – fehlt sie, im 🤖-Dialog „📋 Frage kopieren“ und einfügen.`;
   }
   let copied = false;
   try {
-    // Mehrere Seiten → ein Bild untereinander (mit Balken-Beschriftung), damit ein einziges Strg+V reicht
-    const bmps = await Promise.all(files.map(f => createImageBitmap(f)));
-    const bar = bmps.length > 1 ? 56 : 0, W = Math.max(...bmps.map(b => b.width)), H = bmps.reduce((h, b) => h + b.height + bar, 0);
-    if (H > 16000) throw new Error('zu groß → Download');
-    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!;
-    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-    let y = 0;
-    bmps.forEach((b, i) => {
-      if (bar) { g.fillStyle = i < nTask ? '#1d4ed8' : '#15803d'; g.fillRect(0, y, W, bar); g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textBaseline = 'middle';
-        g.fillText(i < nTask ? `AUFGABENBLATT – Seite ${i + 1}` : `MEINE LÖSUNGEN – Seite ${i - nTask + 1}`, 20, y + bar / 2); y += bar; }
-      g.drawImage(b, 0, y); y += b.height; b.close();
-    });
-    const png = await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png'));
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); copied = true;
+    if (!cv) throw new Error('zu groß → Download');
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': await toBlob(cv, 'image/png') })]); copied = true;
   } catch { /* Zwischenablage nicht verfügbar → Download */ }
-  if (!copied) { for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); } await navigator.clipboard.writeText(promptText).catch(() => {}); }
+  if (!copied) { files.forEach(f => download(f, f.name)); await navigator.clipboard.writeText(promptText).catch(() => {}); }
   if (getOpenWeb()) window.open('https://gemini.google.com/app', '_blank', 'noopener');
-  return copied ? `${files.length > 1 ? 'Alle Seiten sind als EIN Bild' : 'Das Bild ist'} in der Zwischenablage. In Gemini (App oder Website) zuerst Strg+V. Danach „📋 Frage kopieren“ und ebenfalls einfügen.`
-    : 'Bild(er) heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen (erst Aufgaben, dann Lösungen). Die Frage ist in der Zwischenablage (Strg+V).';
+  return copied ? `${imgs.length > 1 ? 'Alle Seiten sind als EIN Bild' : 'Das Bild ist'} in der Zwischenablage. In Gemini (App oder Website) zuerst Strg+V. Danach „📋 Frage kopieren“ und ebenfalls einfügen.`
+    : 'Bild(er) heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen. Die Frage ist in der Zwischenablage (Strg+V).';
 }
