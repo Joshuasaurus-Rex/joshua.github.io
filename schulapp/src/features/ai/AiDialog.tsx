@@ -13,7 +13,9 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const [cfg, setCfg] = useState(getAi());
   const [setup, setSetup] = useState(!cfg.key);
   const allDocs = useLiveQuery(() => db.docs.orderBy('updatedAt').reverse().toArray(), []) ?? [];
-  const [taskDoc, setTaskDoc] = useState<number | ''>(''); const [taskPage, setTaskPage] = useState(1);
+  const [taskDoc, setTaskDoc] = useState<number | ''>(''); const [taskFrom, setTaskFrom] = useState(1); const [taskTo, setTaskTo] = useState(1);
+  const [ownTo, setOwnTo] = useState(page.index + 1);        // meine Lösungen: von dieser Seite bis ownTo
+  const ownDocPages = useLiveQuery(() => db.pages.where('docId').equals(doc.id!).sortBy('index'), [doc.id]) ?? [];
   const taskDocRec = allDocs.find(d => d.id === taskDoc);
   const [models, setModels] = useState<string[]>([]);
   const loadModels = async () => { setErr(''); try { const l = await listModels(cfg.key); setModels(l); if (!l.includes(cfg.model) && l[0]) setCfg(c => ({ ...c, model: l[0] })); } catch (e) { setErr((e as Error).message); } };
@@ -24,18 +26,23 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
   const ac = useRef<AbortController | null>(null);
   useEffect(() => () => ac.current?.abort(), []);
 
-  /** Bilder in Reihenfolge: [Aufgabenblatt?, aktuelle Seite] */
+  const nTask = taskDocRec ? Math.max(1, taskTo - taskFrom + 1) : 0, nOwn = Math.max(1, ownTo - page.index);
+  /** Bilder in Reihenfolge: [Aufgabenseiten…, meine Seiten…] */
   const buildImages = async () => {
     const imgs: string[] = [];
+    const asContent = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
     if (taskDocRec) {
-      const tp = await db.pages.where('docId').equals(taskDocRec.id!).and(x => x.index === taskPage - 1).first();
-      if (!tp) throw new Error('Aufgabenblatt: Seite nicht gefunden.');
-      imgs.push(await renderPageJpeg(taskDocRec, tp, { strokes: tp.strokes, shapes: tp.shapes, textBoxes: tp.textBoxes, images: tp.images ?? [] }));
+      const tps = (await db.pages.where('docId').equals(taskDocRec.id!).sortBy('index')).filter(x => x.index >= taskFrom - 1 && x.index <= taskTo - 1);
+      if (!tps.length) throw new Error('Aufgabenblatt: Seiten nicht gefunden.');
+      for (const tp of tps) imgs.push(await renderPageJpeg(taskDocRec, tp, asContent(tp)));
     }
-    imgs.push(await renderPageJpeg(doc, page, content));
+    for (const p of ownDocPages.filter(x => x.index >= page.index && x.index <= ownTo - 1)) imgs.push(await renderPageJpeg(doc, p, p.id === page.id ? content : asContent(p)));
+    if (imgs.length > 8) throw new Error('Maximal 8 Seiten auf einmal.');
     return imgs;
   };
-  const prefix = () => taskDocRec ? 'Du bekommst zwei Bilder. Bild 1 ist das Aufgabenblatt (die Aufgaben). Bild 2 ist meine handschriftliche Bearbeitung dazu. Beurteile meine Lösungen zu den Aufgaben von Bild 1. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n' : '';
+  const prefix = () => taskDocRec
+    ? `Du bekommst ${nTask + nOwn} Bilder. Die ersten ${nTask} Bild(er) sind das Aufgabenblatt (die Aufgaben), die letzten ${nOwn} Bild(er) sind meine handschriftliche Bearbeitung dazu (zusammenhängend über mehrere Seiten). Beurteile meine Lösungen zu den Aufgaben. Löse die Aufgaben dafür selbst und vergleiche mit meinen Antworten.\n\n`
+    : nOwn > 1 ? `Du bekommst ${nOwn} aufeinanderfolgende Seiten, die zusammengehören.\n\n` : '';
   const run = async () => {
     setBusy(true); setErr(''); setAnswer(''); ac.current = new AbortController();
     try {
@@ -52,7 +59,7 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
     setBusy(true); setErr(''); setNote('');
     try {
       const imgs = await buildImages();
-      const files = imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))], `${imgs.length > 1 ? (i === 0 ? 'Aufgaben' : 'Loesungen') : doc.title.replace(/[\\/:*?"<>|]/g, '_')}.jpg`, { type: 'image/jpeg' }));
+      const files = imgs.map((b64, i) => new File([Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))], `${imgs.length > 1 ? (i < nTask ? `Aufgaben-${i + 1}` : `Loesungen-${i - nTask + 1}`) : doc.title.replace(/[\\/:*?"<>|]/g, '_')}.jpg`, { type: 'image/jpeg' }));
       const file = files[0];
       if (navigator.canShare?.({ files })) {
         await navigator.share({ files, text: promptText() });
@@ -92,15 +99,21 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
             {getAi().key && <button className={btn} onClick={() => { setCfg(getAi()); setSetup(false); }}>Abbrechen</button>}</div>
         </div> : <>
           <div className="rounded-xl bg-[var(--surface)] p-3 flex flex-col gap-2 text-sm">
-            <div><b>Diese Seite</b> = meine Lösungen. Wo stehen die <b>Aufgaben</b>?</div>
+            <div className="flex items-center gap-2 flex-wrap"><b>Meine Lösungen:</b> ab Seite {page.index + 1} bis
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={ownTo} onChange={e => setOwnTo(+e.target.value)}>
+                {ownDocPages.filter(x => x.index >= page.index).map(x => <option key={x.id} value={x.index + 1}>Seite {x.index + 1}</option>)}</select></div>
+            <div><b>Aufgaben</b> stehen:</div>
             <div className="flex gap-2">
-              <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { setTaskDoc(e.target.value ? +e.target.value : ''); setTaskPage(1); }}>
-                <option value="">– Aufgaben stehen auf dieser Seite –</option>
+              <select className={`${inp} !bg-[var(--bg)]`} value={taskDoc} onChange={e => { setTaskDoc(e.target.value ? +e.target.value : ''); setTaskFrom(1); setTaskTo(1); }}>
+                <option value="">– auf denselben Seiten wie meine Lösungen –</option>
                 {allDocs.map(d => <option key={d.id} value={d.id}>{d.kind === 'pdf' ? '📄' : '✏️'} {d.title}</option>)}
               </select>
-              {taskDocRec && <select className={`${inp} !bg-[var(--bg)] !w-28`} value={taskPage} onChange={e => setTaskPage(+e.target.value)}>
-                {Array.from({ length: taskDocRec.pageCount }, (_, i) => <option key={i} value={i + 1}>Seite {i + 1}</option>)}</select>}
             </div>
+            {taskDocRec && <div className="flex items-center gap-2 flex-wrap">Seite
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskFrom} onChange={e => { const v = +e.target.value; setTaskFrom(v); if (taskTo < v) setTaskTo(v); }}>
+                {Array.from({ length: taskDocRec.pageCount }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select> bis
+              <select className={`${inp} !bg-[var(--bg)] !w-24`} value={taskTo} onChange={e => setTaskTo(+e.target.value)}>
+                {Array.from({ length: taskDocRec.pageCount }, (_, i) => i + 1).filter(n => n >= taskFrom).map(n => <option key={n} value={n}>{n}</option>)}</select></div>}
           </div>
           <div className="flex flex-wrap gap-2">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className={`${btn} text-sm ${mode === m ? 'ring-2 ring-[var(--accent)]' : ''}`} onClick={() => setMode(m)}>{LABEL[m]}</button>)}</div>
           <input className={inp} placeholder="Optional: eigene Frage, z. B. „Nur Aufgabe 3 prüfen“" value={extra} onChange={e => setExtra(e.target.value)} onKeyDown={e => e.key === 'Enter' && !busy && run()} />
