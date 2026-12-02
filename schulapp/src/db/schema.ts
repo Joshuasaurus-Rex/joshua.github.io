@@ -35,7 +35,11 @@ export interface Page {
   shapes: Shape[];
   /** Logische Seitengröße (nur PDF; Notizen = 1240×1754). */
   w?: number; h?: number;
+  images?: ImageItem[];
+  /** PDF: Nummer der Originalseite (1-basiert). 0 = eingefügte Leerseite. Fehlt bei älteren Daten → index+1. */
+  srcPage?: number;
 }
+export interface ImageItem { id: string; blobId: number; x: number; y: number; w: number; h: number }
 export interface Stroke {
   id: string; tool: 'pen' | 'highlighter'; color: string; size: number;
   points: [x: number, y: number, pressure: number][];
@@ -61,4 +65,4 @@ export interface Report {
 }
 
 /** Inhalt einer Seite (Undo/Redo arbeitet auf diesen Snapshots). */
-export type PageContent = Pick<Page, 'strokes' | 'shapes' | 'textBoxes'>;
+export type PageContent = Pick<Page, 'strokes' | 'shapes' | 'textBoxes' | 'images'>;

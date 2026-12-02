@@ -1,7 +1,7 @@
 import type { Tool } from '../../components/InkCanvas';
 import { Menu } from '../../components/Menu';
 
-const MAIN: [Tool, string, string][] = [['pen', '✒️', 'Stift (P)'], ['highlighter', '🖍️', 'Textmarker (H)'], ['eraser', '🧽', 'Radierer (E)'], ['text', 'T', 'Textfeld (T)']];
+const MAIN: [Tool, string, string][] = [['select', '↖', 'Auswahl: Bilder bewegen, Links öffnen (V)'], ['pen', '✒️', 'Stift (P)'], ['highlighter', '🖍️', 'Textmarker (H)'], ['eraser', '🧽', 'Radierer (E)'], ['text', 'T', 'Textfeld (T)'], ['link', '🔗', 'Link setzen: Bereich aufziehen (K)']];
 const SHAPES: [Tool, string, string][] = [['line', '╱', 'Linie (L)'], ['arrow', '➜', 'Pfeil (A)'], ['rect', '▭', 'Rechteck (R)'], ['ellipse', '◯', 'Ellipse (O)']];
 const COLORS = ['#111111', '#1d4ed8', '#dc2626', '#16a34a', '#ea8f00', '#7c3aed', '#0891b2', '#db2777'];
 const SIZES = [3, 5, 9];
@@ -9,7 +9,7 @@ const SIZES = [3, 5, 9];
 interface Props {
   tool: Tool; setTool: (t: Tool) => void; color: string; setColor: (c: string) => void; size: number; setSize: (s: number) => void;
   penOnly: boolean; setPenOnly: (b: boolean) => void; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean;
-  zoom: number; setZoom: (z: number | null) => void;
+  zoom: number; setZoom: (z: number | null) => void; onImage: (f: File) => void;
 }
 const btn = (on = false) => `touch-target rounded-xl px-3 text-lg hover:bg-[var(--surface)] disabled:opacity-30 ${on ? 'bg-[var(--surface)] ring-1 ring-[var(--accent)]' : ''}`;
 const Sep = () => <span className="w-px h-7 bg-[var(--line)] mx-1 shrink-0" />;
@@ -22,6 +22,7 @@ export function Toolbar(p: Props) {
       <button className={btn()} disabled={!p.canRedo} onClick={p.redo} title="Wiederholen (Strg+Y)">↷</button>
       <Sep />
       {MAIN.map(([t, icon, title]) => <button key={t} className={btn(p.tool === t)} title={title} onClick={() => p.setTool(t)}>{icon}</button>)}
+      <label className={`${btn()} grid place-items-center cursor-pointer`} title="Bild einfügen">🖼<input type="file" accept="image/*" hidden onChange={e => { const f = e.target.files?.[0]; if (f) p.onImage(f); e.target.value = ''; }} /></label>
       <Menu width="w-44" title="Formen" className={shape ? 'ring-1 ring-[var(--accent)] bg-[var(--surface)]' : ''} button={<span className="text-lg">{shape?.[1] ?? '▭'}</span>}>
         {close => SHAPES.map(([t, icon, title]) => <button key={t} className={`${btn(p.tool === t)} text-left flex gap-3 !text-base`} onClick={() => { p.setTool(t); close(); }}><span className="w-6 text-center">{icon}</span>{title.replace(/ \(.\)/, '')}</button>)}
       </Menu>
