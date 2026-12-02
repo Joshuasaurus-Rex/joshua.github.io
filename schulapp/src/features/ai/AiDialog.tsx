@@ -26,6 +26,35 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
   };
 
+  const promptText = () => MODES[mode] + (extra.trim() ? `\n\nZusätzliche Frage/Hinweis von mir: ${extra.trim()}` : '');
+  const [note, setNote] = useState('');
+  /** Seite als Bild an die Gemini-App/Website geben (nutzt dein Gemini-Abo statt API-Key) */
+  const sendApp = async () => {
+    setBusy(true); setErr(''); setNote('');
+    try {
+      const b64 = await renderPageJpeg(doc, page, content);
+      const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0));
+      const name = `${doc.title.replace(/[\\/:*?"<>|]/g, '_')}-S${page.index + 1}.jpg`;
+      const file = new File([bytes], name, { type: 'image/jpeg' });
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text: promptText() });
+        setNote('Im Teilen-Menü die Gemini-App wählen. Die Frage ist schon als Text dabei.');
+      } else {
+        let copied = false;
+        try {
+          const bmp = await createImageBitmap(file), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+          cv.getContext('2d')!.drawImage(bmp, 0, 0);
+          const png = await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png'));
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); copied = true;
+        } catch { /* Zwischenablage nicht verfügbar → Download */ }
+        if (!copied) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+        if (!copied) await navigator.clipboard.writeText(promptText()).catch(() => {});
+        window.open('https://gemini.google.com/app', '_blank', 'noopener');
+        setNote(copied ? 'Bild ist in der Zwischenablage. In Gemini zuerst Strg+V (Bild einfügen). Danach hier „📋 Frage kopieren“ und ebenfalls einfügen.' : 'Bild wurde heruntergeladen – in Gemini hineinziehen bzw. über „+“ hochladen. Die Frage ist in der Zwischenablage (Strg+V).');
+      }
+    } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); } finally { setBusy(false); }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/60 grid place-items-center p-4" onClick={onClose}>
       <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--bg)] border border-[var(--line)] p-5 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
@@ -48,6 +77,14 @@ export function AiDialog({ doc, page, content, onClose }: { doc: Doc; page: Page
           <p className="text-xs text-[var(--muted)]">Die Seite wird als Bild an Google Gemini gesendet. Die KI kann sich irren, besonders bei Handschrift und Rechnungen – wichtige Ergebnisse selbst gegenprüfen.</p>
         </>}
 
+        <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] p-3">
+          <div className="text-sm font-medium">Mit deinem Gemini-Abo (ohne API-Key)</div>
+          <div className="flex flex-wrap gap-2 items-center">
+            <button className={btn} disabled={busy} onClick={sendApp}>📤 Seite an Gemini-App senden</button>
+            <button className={`${btn} text-sm`} onClick={() => navigator.clipboard.writeText(promptText()).then(() => setNote('Frage-Text kopiert.'))}>📋 Frage kopieren</button>
+          </div>
+          {note && <div className="text-xs text-[var(--muted)]">{note}</div>}
+        </div>
         {err && <div className="text-sm text-red-500 whitespace-pre-wrap">❌ {err}</div>}
         {answer && <div className="text-sm whitespace-pre-wrap rounded-xl bg-[var(--surface)] p-3 select-text">{answer}</div>}
         {answer && <button className={`${btn} self-start text-sm`} onClick={() => navigator.clipboard.writeText(answer)}>📋 Antwort kopieren</button>}
