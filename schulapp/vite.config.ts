@@ -3,9 +3,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Läuft unter https://<user>.github.io/schulapp/
+// Läuft unter https://joshuasaurus-rex.github.io/joshua.github.io/schulapp/
 export default defineConfig({
-  base: '/schulapp/',
+  base: '/joshua.github.io/schulapp/',
   plugins: [
     react(),
     tailwindcss(),
@@ -15,8 +15,8 @@ export default defineConfig({
         name: 'SchulApp – Mitschriften & Ausbildung',
         short_name: 'SchulApp',
         lang: 'de',
-        start_url: '/schulapp/',
-        scope: '/schulapp/',
+        start_url: '/joshua.github.io/schulapp/',
+        scope: '/joshua.github.io/schulapp/',
         display: 'standalone',
         orientation: 'any',
         background_color: '#000000',
