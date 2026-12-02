@@ -11,6 +11,8 @@ create table if not exists public.records (
   primary key (user_id, table_name, uid)
 );
 create index if not exists records_user_ts on public.records (user_id, server_ts);
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.records to authenticated;
 alter table public.records enable row level security;
 drop policy if exists "eigene Daten" on public.records;
 create policy "eigene Daten" on public.records for all
