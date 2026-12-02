@@ -17,7 +17,7 @@ import { storeImage } from '../../lib/images';
 import { flatTree } from '../../lib/folders';
 import { deleteDocs } from '../../lib/docs';
 import { AiDialog } from '../ai/AiDialog';
-import { buildPlan, buildPrompt, loadPrefs, sendToGeminiApp } from '../ai/share';
+import { buildPlan, buildPrompt, loadPrefs, sendToGeminiApp, syncFirst } from '../ai/share';
 import { getAi } from '../ai/gemini';
 
 const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
@@ -179,7 +179,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   const quickGemini = async () => {
     const p = visiblePage(); if (!p || !doc) return;
     // Lösungsblatt ohne zugeordnetes Arbeitsblatt: erst im Dialog die Aufgaben wählen lassen, statt ohne Aufgaben zu senden
-    if (doc.role === 'loesung' && !doc.pairId) { setAiAuto(false); setAiPage(p); setToast('Zu diesem Lösungsblatt ist noch kein Arbeitsblatt zugeordnet: wähle im Dialog bei „Aufgaben stehen“ das Arbeitsblatt (oder ordne es dauerhaft im Details-Menü zu).'); setTimeout(() => setToast(''), 12000); return; }
+    setSharing(true); await syncFirst(); const fresh = (await db.docs.get(docId)) ?? doc; setSharing(false);
+    if (fresh.role === 'loesung' && !fresh.pairId) { setAiAuto(false); setAiPage(p); setToast('Zu diesem Lösungsblatt ist noch kein Arbeitsblatt zugeordnet: wähle im Dialog bei „Aufgaben stehen“ das Arbeitsblatt (oder ordne es dauerhaft im Details-Menü zu).'); setTimeout(() => setToast(''), 12000); return; }
     setSharing(true); setToast('');
     try {
       const pl = await buildPlan(doc, p, cur(p), { width: 2000, quality: 0.92 }), pr = loadPrefs();

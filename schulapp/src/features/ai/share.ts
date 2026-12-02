@@ -2,6 +2,14 @@ import { db } from '../../db/db';
 import type { Doc, Page, PageContent } from '../../db/schema';
 import { renderPageJpeg } from './render';
 import { KINDS, MODES, type Kind, type Mode } from './gemini';
+import { getSession } from '../sync/cloud';
+import { syncNow } from '../sync/engine';
+
+/** Vor dem Senden kurz abgleichen (max. 6 s), damit Typ/Zuordnung vom anderen Gerät sicher da sind. */
+export async function syncFirst() {
+  if (!getSession() || !navigator.onLine) return;
+  await Promise.race([syncNow(), new Promise<void>(r => setTimeout(r, 6000))]).catch(() => {});
+}
 
 export const loadPrefs = (): { mode: Mode; kind: Kind } => {
   const m = localStorage.getItem('ai.mode') as Mode, k = localStorage.getItem('ai.kind') as Kind;
@@ -16,7 +24,9 @@ export interface Plan { imgs: string[]; nTask: number; nOwn: number }
 const asContent = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
 
 /** Bilder in Reihenfolge: [Aufgabenseiten…, meine Seiten…]. Ohne Angabe: Lösungsblatt → zugehöriges Arbeitsblatt (alle Seiten), sonst nur die Seite selbst. */
-export async function buildPlan(doc: Doc, page: Page, content: PageContent, opts: { task?: { doc: Doc; from: number; to: number } | null; ownFrom?: number; ownTo?: number; width?: number; quality?: number } = {}): Promise<Plan> {
+export async function buildPlan(docIn: Doc, page: Page, content: PageContent, opts: { task?: { doc: Doc; from: number; to: number } | null; ownFrom?: number; ownTo?: number; width?: number; quality?: number } = {}): Promise<Plan> {
+  await syncFirst();
+  const doc: Doc = (await db.docs.get(docIn.id!)) ?? docIn;   // frisch aus der DB (Typ/Zuordnung)
   let task = opts.task;
   if (task === undefined && doc.role === 'loesung' && doc.pairId) {
     const d = await db.docs.get(doc.pairId); if (d) task = { doc: d, from: 1, to: Math.min(d.pageCount, 8) };
