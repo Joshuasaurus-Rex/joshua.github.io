@@ -3,7 +3,8 @@ import { getStroke } from 'perfect-freehand';
 import type { PageContent, Shape, Stroke } from '../db/schema';
 import { hitShape, hitStroke } from '../lib/geometry';
 
-export const LW = 1240, LH = 1754; // logische Seitengröße (A4 @ 150 dpi)
+export const LW = 1240, LH = 1754; // Standard-Notizseite (A4 @ 150 dpi)
+const DW = LW, DH = LH;
 export type Tool = 'pen' | 'highlighter' | 'eraser' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text';
 const SHAPE_TOOLS = ['line', 'arrow', 'rect', 'ellipse'];
 
@@ -11,6 +12,7 @@ interface Props {
   content: PageContent;
   tool: Tool; color: string; size: number;
   penOnly: boolean;          // true: Finger zeichnet nicht (Palm Rejection)
+  w?: number; h?: number;    // logische Seitengröße
   scale: number;             // Zoom × DPR für scharfe Darstellung
   onChange: (fn: (c: PageContent) => PageContent) => void;
   onTextAt: (x: number, y: number) => void;
@@ -39,7 +41,7 @@ const drawShape = (g: CanvasRenderingContext2D, s: Shape) => {
   g.stroke();
 };
 
-export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange, onTextAt }: Props) {
+export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange, onTextAt, w: LW = DW, h: LH = DH }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const contentRef = useRef(content); contentRef.current = content;
   const work = useRef<PageContent | null>(null);      // Arbeitskopie während Radieren

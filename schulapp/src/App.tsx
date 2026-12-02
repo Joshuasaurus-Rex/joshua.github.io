@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, requestPersistence } from './db/db';
 import { Sidebar, type Filter } from './components/Sidebar';
+import { importPdf } from './features/pdf/pdfjs';
 import { Editor } from './features/notes/Editor';
 import { useTheme } from './lib/theme';
 
@@ -28,8 +29,16 @@ export default function App() {
     setDocId(id);
   };
 
+  const [busy, setBusy] = useState(false);
+  const onPdfs = async (files: FileList | File[]) => {
+    const pdfs = [...files].filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)); if (!pdfs.length) return;
+    setBusy(true);
+    try { let last = 0; for (const f of pdfs) last = await importPdf(f, { subjectId: filter.subjectId, teacherId: filter.teacherId }); setDocId(last); }
+    catch (e) { alert('PDF konnte nicht importiert werden: ' + (e as Error).message); } finally { setBusy(false); }
+  };
+
   return (
-    <div className="h-full flex relative">
+    <div className="h-full flex relative" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onPdfs(e.dataTransfer.files); }}>
       {open && <>
         <div className="fixed inset-0 bg-black/50 z-20 lg:hidden" onClick={() => setOpen(false)} />
         <div className="fixed lg:static inset-y-0 left-0 z-30 lg:z-auto"><Sidebar filter={filter} setFilter={setFilter} onClose={() => setOpen(false)} /></div>
@@ -38,6 +47,8 @@ export default function App() {
         <header className="flex items-center gap-2 p-2 border-b border-[var(--line)]">
           <button className="touch-target text-xl" onClick={() => setOpen(!open)} aria-label="Sidebar">☰</button>
           <button className="touch-target px-5 rounded-xl bg-[var(--accent)] text-black font-medium" onClick={newNote}>+ Notiz</button>
+          <label className="touch-target px-4 rounded-xl bg-[var(--surface)] grid place-items-center cursor-pointer">{busy ? 'Importiere…' : '📄 PDF'}
+            <input type="file" accept="application/pdf,.pdf" multiple hidden onChange={e => { onPdfs(e.target.files!); e.target.value = ''; }} /></label>
           <span className="flex-1" />
           <button className="touch-target px-3 text-xl" onClick={toggle} aria-label="Dark/Light">{mode === 'dark' ? '☀️' : '🌙'}</button>
         </header>
@@ -46,7 +57,7 @@ export default function App() {
             {docs.map(d => {
               const s = subjects.find(x => x.id === d.subjectId);
               return <li key={d.id}><button onClick={() => setDocId(d.id!)} className={`w-full text-left p-3 touch-target hover:bg-[var(--surface)] ${d.id === docId ? 'bg-[var(--surface)]' : ''}`}>
-                <div className="truncate">{d.title}</div>
+                <div className="truncate">{d.kind === 'pdf' ? '📄 ' : ''}{d.title}</div>
                 <div className="text-xs text-[var(--muted)] flex gap-2 items-center">{s && <><i className="w-2 h-2 rounded-full" style={{ background: s.color }} />{s.name}</>}<span>{d.date}</span><span>{d.pageCount} S.</span></div>
               </button></li>;
             })}

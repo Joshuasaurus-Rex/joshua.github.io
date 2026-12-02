@@ -5,6 +5,8 @@ import type { LearnStatus, Page, PageContent, Paper } from '../../db/schema';
 import { InkCanvas, LH, LW, type Tool } from '../../components/InkCanvas';
 import { PaperBackground } from '../../components/PaperBackground';
 import { Toolbar } from './Toolbar';
+import { PdfPage } from '../pdf/PdfPage';
+import { download, exportDoc } from '../pdf/export';
 
 const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes });
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
@@ -98,6 +100,12 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
     if (!confirm('Diese Notiz endgültig löschen?')) return;
     await db.pages.where('docId').equals(docId).delete(); await db.docs.delete(docId); onClose();
   };
+  const [exporting, setExporting] = useState(false);
+  const doExport = async () => {
+    if (!doc) return; setExporting(true);
+    try { download(await exportDoc(doc, pages.map(p => ({ ...p, ...cur(p) }))), `${doc.title.replace(/[\\/:*?"<>|]/g, '_')}.pdf`); }
+    catch (e) { alert('Export fehlgeschlagen: ' + (e as Error).message); } finally { setExporting(false); }
+  };
   const patch = (d: Partial<NonNullable<typeof doc>>) => db.docs.update(docId, { ...d, updatedAt: Date.now() });
 
   const addText = (p: Page, x: number, y: number) => {
@@ -113,6 +121,7 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
 
   const tagsText = useMemo(() => doc?.tags.join(', ') ?? '', [doc?.tags]);
   if (!doc) return null;
+  const isPdf = doc.kind === 'pdf';
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
@@ -125,18 +134,19 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
         <select className={field} value={doc.status} onChange={e => patch({ status: e.target.value as LearnStatus })}>{STATUS.map(s => <option key={s}>{s}</option>)}</select>
         <input type="date" className={field} value={doc.date} onChange={e => patch({ date: e.target.value })} />
         <input key={doc.id + 'g'} className={`${field} w-40`} placeholder="Tags, …" defaultValue={tagsText} onBlur={e => patch({ tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })} />
-        <select className={field} value={doc.paper} onChange={e => patch({ paper: e.target.value as Paper })}>
-          <option value="blank">Blanko</option><option value="lined">Liniert</option><option value="grid">Kariert</option><option value="cornell">Cornell</option></select>
+        {!isPdf && <select className={field} value={doc.paper} onChange={e => patch({ paper: e.target.value as Paper })}>
+          <option value="blank">Blanko</option><option value="lined">Liniert</option><option value="grid">Kariert</option><option value="cornell">Cornell</option></select>}
+        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] disabled:opacity-50" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
         <button className="touch-target px-3 text-red-500" onClick={delDoc} title="Notiz löschen">🗑</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} />
       <div ref={scroller} className="flex-1 overflow-auto bg-[var(--surface)] p-4">
-        {pages.map(p => (
-          <div key={p.id} className="relative mx-auto mb-6 group" style={{ width: LW * z, height: LH * z }}>
-            <div className="absolute inset-0 origin-top-left bg-white shadow-xl" style={{ width: LW, height: LH, transform: `scale(${z})` }}>
-              <PaperBackground type={doc.paper} />
-              <InkCanvas content={cur(p)} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
+        {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH; return (
+          <div key={p.id} className="relative mx-auto mb-6 group" style={{ width: pw * z, height: ph * z }}>
+            <div className="absolute inset-0 origin-top-left bg-white shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})` }}>
+              {isPdf && doc.pdfBlobId ? <PdfPage blobId={doc.pdfBlobId} pageNumber={p.index + 1} w={pw} h={ph} scale={z * dpr} /> : <PaperBackground type={doc.paper} />}
+              <InkCanvas content={cur(p)} w={pw} h={ph} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
                 onChange={fn => change(p, fn)} onTextAt={(x, y) => addText(p, x, y)} />
               {cur(p).textBoxes.map(t => (
                 <textarea key={t.id} defaultValue={t.text} ref={el => { if (el && focusBox === t.id) setTimeout(() => { el.focus(); setFocusBox(null); }, 30); }} placeholder="Text…"
@@ -147,11 +157,11 @@ export function Editor({ docId, onClose }: { docId: number; onClose: () => void 
             </div>
             <div className="absolute -right-1 top-0 translate-x-full pl-2 text-xs text-[var(--muted)] hidden xl:flex flex-col gap-1">
               <span>{p.index + 1}/{pages.length}</span>
-              {pages.length > 1 && <button onClick={() => delPage(p)} title="Seite löschen">🗑</button>}
+              {!isPdf && pages.length > 1 && <button onClick={() => delPage(p)} title="Seite löschen">🗑</button>}
             </div>
           </div>
-        ))}
-        <button onClick={addPage} className="touch-target mx-auto block px-6 rounded-xl bg-[var(--accent)] text-black font-medium">+ Seite</button>
+        ); })}
+        {!isPdf && <button onClick={addPage} className="touch-target mx-auto block px-6 rounded-xl bg-[var(--accent)] text-black font-medium">+ Seite</button>}
       </div>
     </div>
   );

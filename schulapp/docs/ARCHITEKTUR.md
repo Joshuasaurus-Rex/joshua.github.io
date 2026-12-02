@@ -29,7 +29,7 @@
 1. **Fundament** ✅ Gerüst, PWA, Schema, Theme, Shell, Stift/Textmarker/Radierer, Papiertypen, Filter-Sidebar
 2. ✅ **Notiz-Editor** (außer Lasso): mehrere Seiten, Undo/Redo, Formen, Textfelder, Lasso, Zoom/Pan, Autosave, Cornell-Feinschliff
 3. **Organisation**: Ordnerbaum, Fächer/Lehrer/Tags verwalten, Metadaten-Editor, Filter-Presets
-4. **PDF**: Import, Seitenrendering, Annotation-Layer, Export mit pdf-lib
+4. ✅ **PDF**: Import, Seitenrendering, Annotation-Layer, Export mit pdf-lib
 5. **Links**: `[[…]]`-Verlinkung, Link-Rechtecke in Notiz/PDF, Backlink-Panel, Graph-Ansicht
 6. **Suche**: FlexSearch-Index, PDF-Textextraktion, globale Suche (Cmd/Ctrl+K)
 7. **Berichtsheft**: .docx-Vorlage hochladen, Platzhalter-Erkennung, Formular (KW, Datum, Tätigkeiten, Schule, Stunden), Download .docx/PDF, Stichpunkt-Übernahme aus Wochen-Mitschriften

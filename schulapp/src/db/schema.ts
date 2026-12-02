@@ -33,6 +33,8 @@ export interface Page {
   strokes: Stroke[];
   textBoxes: TextBox[];
   shapes: Shape[];
+  /** Logische Seitengröße (nur PDF; Notizen = 1240×1754). */
+  w?: number; h?: number;
 }
 export interface Stroke {
   id: string; tool: 'pen' | 'highlighter'; color: string; size: number;
