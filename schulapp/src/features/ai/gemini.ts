@@ -1,6 +1,6 @@
 /** Gemini-Anbindung (direkt aus dem Browser, eigener API-Key – bleibt nur auf diesem Gerät). */
 const K = 'ai.key', M = 'ai.model';
-export const DEFAULT_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 export const getAi = () => ({ key: localStorage.getItem(K) ?? '', model: localStorage.getItem(M) || DEFAULT_MODEL });
 export const setAi = (key: string, model: string) => { localStorage.setItem(K, key.trim()); localStorage.setItem(M, model.trim() || DEFAULT_MODEL); };
 
@@ -39,4 +39,16 @@ export async function askGemini(jpegBase64: string, prompt: string, signal?: Abo
   const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('').trim();
   if (!text) throw new Error(j.promptFeedback?.blockReason ? `Von der KI blockiert (${j.promptFeedback.blockReason}).` : 'Leere Antwort.');
   return text;
+}
+
+/** Verfügbare Modelle des Keys (nur solche, die Bilder + Text verarbeiten können), Pro-Modelle zuerst. */
+export async function listModels(key: string): Promise<string[]> {
+  let r: Response;
+  try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key.trim() } }); }
+  catch { throw new Error('Keine Verbindung (offline?).'); }
+  if (!r.ok) { let m = ''; try { m = (await r.json()).error?.message ?? ''; } catch { /* ignore */ } throw new Error(m || `Fehler ${r.status}`); }
+  const j = await r.json() as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+  const names = (j.models ?? []).filter(m => m.supportedGenerationMethods?.includes('generateContent'))
+    .map(m => m.name.replace(/^models\//, '')).filter(n => /^gemini-/.test(n) && !/(embed|image|tts|audio|live|robotics|computer)/.test(n));
+  return names.sort((a, b) => Number(/pro/.test(b)) - Number(/pro/.test(a)) || b.localeCompare(a));
 }
