@@ -24,6 +24,8 @@ export default function App() {
   const { hefter, toggleHefter } = useSettings();
   const [open, setOpen] = useState(() => window.innerWidth >= 1024);   // Desktop: Sidebar offen, Tablet: eingeklappt
   const [view, setView] = useState<View>('notes');
+  const [focusRaw, setFocusRaw] = useState(() => localStorage.getItem('focus') === '1');
+  const toggleFocus = () => setFocusRaw(v => { localStorage.setItem('focus', v ? '0' : '1'); return !v; });
   const [filter, setFilter] = useState<Filter>({});
   const [docId, setDocId] = useState<number | null>(null);
   const [targetPage, setTargetPage] = useState<number | null>(null);
@@ -54,6 +56,8 @@ export default function App() {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
   }, []);
 
+  const focus = focusRaw && !!docId && view === 'notes';
+
   const docs = useLiveQuery(async () => {
     const all = await db.docs.orderBy('updatedAt').reverse().toArray();
     const ids = filter.folderId ? new Set(descendants(await db.folders.toArray(), filter.folderId)) : null;
@@ -82,7 +86,7 @@ export default function App() {
 
   return (
     <div className="h-full flex flex-col" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); onPdfs(e.dataTransfer.files); }}>
-      <header className="flex items-center gap-2 px-2 h-14 shrink-0 border-b border-[var(--line)]">
+      <header className={`${focus ? 'hidden ' : ''}flex items-center gap-2 px-2 h-14 shrink-0 border-b border-[var(--line)]`}>
         <button className="touch-target text-xl" onClick={() => setOpen(!open)} aria-label="Menü">☰</button>
         <button className="touch-target flex-1 max-w-xl px-4 rounded-xl bg-[var(--surface)] text-left text-[var(--muted)] flex items-center gap-2" onClick={() => setSearch(true)}>🔍 <span className="flex-1 truncate">Alles durchsuchen…</span><kbd className="hidden md:inline text-xs border border-[var(--line)] rounded px-1.5">Strg K</kbd></button>
         <span className="flex-1" />
@@ -108,13 +112,13 @@ export default function App() {
       </header>
 
       <div className="flex-1 flex min-h-0 relative">
-        {open && <>
+        {open && !focus && <>
           <div className="fixed inset-0 bg-black/50 z-20 lg:hidden" onClick={() => setOpen(false)} />
           <div className="fixed lg:static top-14 bottom-0 left-0 z-30 lg:z-auto"><Sidebar filter={filter} setFilter={setFilter} view={view} setView={setView} onClose={() => setOpen(false)} /></div>
         </>}
 
         {view === 'report' ? <ReportView /> : <>
-          <div className={`${docId && 'hidden md:flex'} w-full md:w-64 xl:w-72 shrink-0 border-r border-[var(--line)] flex-col min-h-0 flex`}>
+          <div className={`${focus ? '!hidden ' : ''}${docId && 'hidden md:flex'} w-full md:w-64 xl:w-72 shrink-0 border-r border-[var(--line)] flex-col min-h-0 flex`}>
             <div className="px-4 py-2.5 text-sm font-semibold flex items-center gap-1" style={{ background: activeSubject?.color ?? 'var(--surface)', color: activeSubject ? '#000' : 'var(--muted)' }}>
               <span className="flex-1 min-w-0 truncate">{[activeSubject && `Hefter · ${activeSubject.name}`, filter.folderId && `📁 ${folderPath(folders, filter.folderId)}`].filter(Boolean).join('  ·  ') || 'Alle Blätter'} <span className="font-normal opacity-70">({docs.length})</span></span>
               <button className="px-2 font-normal text-sm underline opacity-80" onClick={() => setSel(sel ? null : new Set())}>{sel ? 'Fertig' : '☑ Auswählen'}</button></div>
@@ -137,7 +141,7 @@ export default function App() {
               <button className="touch-target flex-1 rounded-xl bg-red-600 text-white disabled:opacity-40" disabled={!sel.size} onClick={() => delSel([...sel])}>🗑 {sel.size} löschen</button></div>}
           </div>
           {docId
-            ? <div className="flex-1 flex flex-col min-w-0"><button className="md:hidden touch-target text-left px-3 border-b border-[var(--line)]" onClick={() => setDocId(null)}>← Liste</button><Editor key={`${docId}-${targetPage ?? 0}`} docId={docId} targetPage={targetPage} onOpenDoc={openDoc} onClose={() => setDocId(null)} /></div>
+            ? <div className="flex-1 flex flex-col min-w-0"><button className={`${focus ? 'hidden ' : ''}md:hidden touch-target text-left px-3 border-b border-[var(--line)]`} onClick={() => setDocId(null)}>← Liste</button><Editor key={`${docId}-${targetPage ?? 0}`} focus={focus} onFocus={toggleFocus} docId={docId} targetPage={targetPage} onOpenDoc={openDoc} onClose={() => setDocId(null)} /></div>
             : <div className="hidden md:grid flex-1 place-items-center text-[var(--muted)]">Blatt auswählen oder mit ＋ Neu anlegen</div>}
         </>}
       </div>
