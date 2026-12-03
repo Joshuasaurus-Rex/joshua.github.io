@@ -104,12 +104,13 @@ export function applyFilter(c: HTMLCanvasElement, f: Filter): HTMLCanvasElement 
   sg.putImageData(sdat, 0, 0);
   const bgc = make(w, h), bg = ctx2d(bgc); bg.imageSmoothingQuality = 'high'; bg.drawImage(small, 0, 0, w, h);
   const b = bg.getImageData(0, 0, w, h).data;
-  const lv = (v: number) => Math.max(0, Math.min(255, ((v - 70) * 255) / 150));
+  // Schwarzpunkt höher + Gamma: Schrift wird satt dunkel, Papier bleibt weiß (statt blass und grau)
+  const lv = (v: number) => 255 * Math.pow(Math.max(0, Math.min(1, (v - 85) / 120)), 1.7);
   for (let i = 0; i < d.length; i += 4) {
     let r = (d[i] * 255) / Math.max(60, b[i]), gr = (d[i + 1] * 255) / Math.max(60, b[i + 1]), bl = (d[i + 2] * 255) / Math.max(60, b[i + 2]); // Weißabgleich + Schatten raus
     if (f !== 'doc') r = gr = bl = r * 0.299 + gr * 0.587 + bl * 0.114;
     r = lv(r); gr = lv(gr); bl = lv(bl);
-    if (f === 'bw') r = gr = bl = r < 140 ? 0 : 255;
+    if (f === 'bw') r = gr = bl = r < 150 ? 0 : 255;
     d[i] = r; d[i + 1] = gr; d[i + 2] = bl;
   }
   g.putImageData(img, 0, 0); return c;
