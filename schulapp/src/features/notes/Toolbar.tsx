@@ -32,8 +32,10 @@ export function Toolbar(p: Props) {
           {COLORS.map(c => <button key={c} aria-label={c} onClick={() => p.setColor(c)} className="touch-target grid place-items-center"><span className={`w-8 h-8 rounded-full border border-[var(--line)] ${p.color === c ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]' : ''}`} style={{ background: c }} /></button>)}
         </div>
         <label className="flex items-center gap-3 px-2 text-sm">Eigene Farbe <input type="color" className="w-10 h-10 bg-transparent" value={p.color} onChange={e => p.setColor(e.target.value)} /></label>
+        <input type="range" min={1} max={30} value={p.size} onChange={e => p.setSize(Number(e.target.value))} className="w-full h-10 accent-[var(--accent)]" />
         <div className="flex gap-1 p-1 border-t border-[var(--line)] pt-2">{SIZES.map(s => <button key={s} className={`${btn(p.size === s)} flex-1`} onClick={() => p.setSize(s)}><span className="inline-block rounded-full bg-current align-middle" style={{ width: s + 4, height: s + 4 }} /></button>)}</div>
       </Menu>
+      <label className="flex items-center gap-2 px-1 shrink-0" title="Strichstärke"><i className="rounded-full bg-current shrink-0" style={{ width: Math.min(p.size, 24) + 2, height: Math.min(p.size, 24) + 2 }} /><input type="range" min={1} max={30} step={1} value={p.size} onChange={e => p.setSize(Number(e.target.value))} className="w-28 h-10 accent-[var(--accent)]" /></label>
       <span className="flex-1 min-w-4" />
       <button className={btn(p.penOnly)} onClick={() => p.setPenOnly(!p.penOnly)} title={p.penOnly ? 'Nur Stift zeichnet, Finger scrollt (Handballenschutz)' : 'Finger zeichnet auch'}>{p.penOnly ? '🖊️' : '☝️'}</button>
       <Sep />

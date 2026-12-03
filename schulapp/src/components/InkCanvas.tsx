@@ -79,11 +79,12 @@ export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange
     hs.forEach(s => erased.current.add(s.id)); hh.forEach(s => erased.current.add(s.id));
     work.current = { ...w, strokes: w.strokes.filter(s => !hs.includes(s)), shapes: w.shapes.filter(s => !hh.includes(s)) }; schedule();
   };
-  const erasing = (e: React.PointerEvent) => tool === 'eraser' || e.buttons === 32 || (e.buttons & 32) === 32;
+  // Radierer: Werkzeug, Stift-Radierende (Bit 32) oder gedrückter S-Pen-Knopf / rechte Maustaste (Bit 2)
+  const erasing = (e: React.PointerEvent) => tool === 'eraser' || (e.buttons & 32) !== 0 || (e.buttons & 2) !== 0 || e.button === 5;
 
   const down = (e: React.PointerEvent) => {
     if (penOnly && e.pointerType === 'touch') return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignorieren */ }
     const [x, y, p] = pos(e.clientX, e.clientY, e.pressure, e.pointerType);
     if (tool === 'text') return onTextAt(x, y);
     if (erasing(e)) { work.current = contentRef.current; erased.current = new Set(); return erase(x, y); }
@@ -115,7 +116,7 @@ export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange
   return (
     <canvas ref={ref} width={LW * scale} height={LH * scale}
       className="absolute inset-0 w-full h-full"
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      style={{ touchAction: penOnly ? 'pan-x pan-y pinch-zoom' : 'none', cursor: tool === 'text' ? 'text' : 'crosshair', pointerEvents: tool === 'select' || tool === 'link' ? 'none' : 'auto' }} />
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={e => e.preventDefault()}
+      style={{ touchAction: 'none', cursor: tool === 'text' ? 'text' : 'crosshair', pointerEvents: tool === 'select' || tool === 'link' ? 'none' : 'auto' }} />
   );
 }
