@@ -80,29 +80,44 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   useEffect(() => {
     const el = scroller.current; if (!el || !penOnly) return;
     const pts = new Map<number, { x: number; y: number }>(); let penDown = false, lastPen = 0;
+    let raf = 0, sx = 0, sy = 0, lock: 'x' | 'y' | null = null, moved = false, vx = 0, vy = 0, lt = 0;
     const rej = () => penDown || Date.now() - lastPen < 600;
+    const stop = () => cancelAnimationFrame(raf);
     const info = () => { const a = [...pts.values()]; return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 }; };
+    const fling = () => { vx *= 0.94; vy *= 0.94; el.scrollLeft -= vx; el.scrollTop -= vy; if (Math.abs(vx) + Math.abs(vy) > 0.4) raf = requestAnimationFrame(fling); };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); pts.clear(); return; }
+      if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); pts.clear(); stop(); return; }
       if (e.pointerType !== 'touch' || rej()) return;
+      stop();
       if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label')) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); sx = e.clientX; sy = e.clientY; lock = null; moved = false; vx = vy = 0; lt = performance.now();
     };
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'pen') { lastPen = Date.now(); return; }
       const o = pts.get(e.pointerId); if (!o) return;
       if (rej()) { pts.delete(e.pointerId); return; }
-      if (pts.size === 1) { el.scrollLeft -= e.clientX - o.x; el.scrollTop -= e.clientY - o.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
+      if (pts.size === 1) {
+        // Schwelle + Achsensperre: verhindert Wackeln durch kleine Fingerbewegungen
+        if (!moved) { const ax = Math.abs(e.clientX - sx), ay = Math.abs(e.clientY - sy); if (Math.max(ax, ay) < 8) return; moved = true; lock = ax > ay * 1.6 ? 'x' : ay > ax * 1.6 ? 'y' : null; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); lt = performance.now(); return; }
+        const dx = lock === 'y' ? 0 : e.clientX - o.x, dy = lock === 'x' ? 0 : e.clientY - o.y, now = performance.now(), dt = Math.max(1, now - lt);
+        el.scrollLeft -= dx; el.scrollTop -= dy; vx = vx * 0.5 + (dx / dt * 16) * 0.5; vy = vy * 0.5 + (dy / dt * 16) * 0.5; lt = now;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return;
+      }
       const before = info(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const after = info();
-      const r = el.getBoundingClientRect(), nz = Math.max(0.25, Math.min(3, zRef.current * after.d / before.d));
+      const r = el.getBoundingClientRect(), ratio = Math.abs(after.d / before.d - 1) < 0.01 ? 1 : after.d / before.d, nz = Math.max(0.25, Math.min(3, zRef.current * ratio));
       el.scrollLeft -= after.cx - before.cx; el.scrollTop -= after.cy - before.cy;
+      if (nz === zRef.current) return;
       anchor.current = { cx: after.cx - r.left, cy: after.cy - r.top, px: (el.scrollLeft + after.cx - r.left) / zRef.current, py: (el.scrollTop + after.cy - r.top) / zRef.current };
       zRef.current = nz; setZoom(nz);
     };
-    const up = (e: PointerEvent) => { if (e.pointerType === 'pen') { penDown = false; lastPen = Date.now(); } pts.delete(e.pointerId); };
+    const up = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') { penDown = false; lastPen = Date.now(); }
+      const had = pts.size === 1 && pts.has(e.pointerId); pts.delete(e.pointerId);
+      if (had && moved && performance.now() - lt < 80 && Math.abs(vx) + Math.abs(vy) > 1.5) raf = requestAnimationFrame(fling);
+    };
     el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true);
     el.addEventListener('pointerup', up, true); el.addEventListener('pointercancel', up, true);
-    return () => { el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true); el.removeEventListener('pointerup', up, true); el.removeEventListener('pointercancel', up, true); };
+    return () => { stop(); el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true); el.removeEventListener('pointerup', up, true); el.removeEventListener('pointercancel', up, true); };
   }, [penOnly, !!doc]);
 
   const save = async (pageId: number, next: PageContent) => {
@@ -275,9 +290,9 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
           </div>
         </Menu>
         <LinksMenu doc={doc} onOpen={onOpenDoc} />
-        <button className="touch-target px-3 rounded-xl bg-[var(--accent)] text-black hover:brightness-110 shrink-0 disabled:opacity-50" disabled={sharing} onClick={quickGemini} title="Sichtbare Seite sofort an die Gemini-App senden (mit den zuletzt gewählten KI-Einstellungen)">{sharing ? '…' : '📤 Gemini'}</button>
-        <button className="touch-target px-3 rounded-xl bg-[var(--surface)] hover:brightness-125 shrink-0" onClick={() => { setAiAuto(!!getAi().key); setAiPage(visiblePage() ?? null); }} title="Direkt prüfen (einzelne Bilder, Ergebnis erscheint hier) – gute Lesbarkeit auch bei mehreren Seiten. Dort auch: Modus, Aufgabenart, Seiten wählen">🤖 Prüfen</button>
-        <button className="touch-target px-4 rounded-xl bg-[var(--surface)] hover:brightness-125 disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : '⬇ PDF'}</button>
+        <button className="touch-target px-4 rounded-full bg-[var(--accent)] text-black font-medium hover:brightness-110 shrink-0 disabled:opacity-50" disabled={sharing} onClick={quickGemini} title="Sichtbare Seite sofort an die Gemini-App senden (mit den zuletzt gewählten KI-Einstellungen)">{sharing ? '…' : 'Gemini'}</button>
+        <button className="touch-target px-3 rounded-full border border-[var(--line)] hover:bg-[var(--surface)] shrink-0" onClick={() => { setAiAuto(!!getAi().key); setAiPage(visiblePage() ?? null); }} title="Direkt prüfen (einzelne Bilder, Ergebnis erscheint hier) – gute Lesbarkeit auch bei mehreren Seiten. Dort auch: Modus, Aufgabenart, Seiten wählen">Prüfen</button>
+        <button className="touch-target px-3 rounded-full border border-[var(--line)] hover:bg-[var(--surface)] disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : 'PDF'}</button>
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} onImage={addImage} />
