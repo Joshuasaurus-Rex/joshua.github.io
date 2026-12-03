@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import type { DocRole, LearnStatus, Page, PageContent, Paper } from '../../db/schema';
@@ -35,7 +35,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
   const hefter = useSettings(s => s.hefter);
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState('#111111');
-  const [size, setSize] = useState(5);
+  const [size, setSizeRaw] = useState(() => Number(localStorage.getItem('ink.size')) || 5);
+  const setSize = (n: number) => { localStorage.setItem('ink.size', String(n)); setSizeRaw(n); };
   const [penOnly, setPenOnly] = useState(true);
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(0.6);
@@ -71,6 +72,38 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     const h = (e: WheelEvent) => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(v => Math.max(0.25, Math.min(3, (v ?? fit) * (e.deltaY < 0 ? 1.08 : 0.92)))); };
     el.addEventListener('wheel', h, { passive: false }); return () => el.removeEventListener('wheel', h);
   }, [fit]);
+
+  // Stift schreibt, Finger bewegt das Blatt (1 Finger = scrollen, 2 Finger = zoomen). Handballen wird ignoriert.
+  const zRef = useRef(z); zRef.current = z;
+  const anchor = useRef<{ cx: number; cy: number; px: number; py: number } | null>(null);
+  useLayoutEffect(() => { const a = anchor.current, el = scroller.current; if (!a || !el) return; el.scrollLeft = a.px * z - a.cx; el.scrollTop = a.py * z - a.cy; anchor.current = null; }, [z]);
+  useEffect(() => {
+    const el = scroller.current; if (!el || !penOnly) return;
+    const pts = new Map<number, { x: number; y: number }>(); let penDown = false, lastPen = 0;
+    const rej = () => penDown || Date.now() - lastPen < 600;
+    const info = () => { const a = [...pts.values()]; return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 }; };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); pts.clear(); return; }
+      if (e.pointerType !== 'touch' || rej()) return;
+      if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label')) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'pen') { lastPen = Date.now(); return; }
+      const o = pts.get(e.pointerId); if (!o) return;
+      if (rej()) { pts.delete(e.pointerId); return; }
+      if (pts.size === 1) { el.scrollLeft -= e.clientX - o.x; el.scrollTop -= e.clientY - o.y; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return; }
+      const before = info(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const after = info();
+      const r = el.getBoundingClientRect(), nz = Math.max(0.25, Math.min(3, zRef.current * after.d / before.d));
+      el.scrollLeft -= after.cx - before.cx; el.scrollTop -= after.cy - before.cy;
+      anchor.current = { cx: after.cx - r.left, cy: after.cy - r.top, px: (el.scrollLeft + after.cx - r.left) / zRef.current, py: (el.scrollTop + after.cy - r.top) / zRef.current };
+      zRef.current = nz; setZoom(nz);
+    };
+    const up = (e: PointerEvent) => { if (e.pointerType === 'pen') { penDown = false; lastPen = Date.now(); } pts.delete(e.pointerId); };
+    el.addEventListener('pointerdown', down, true); el.addEventListener('pointermove', move, true);
+    el.addEventListener('pointerup', up, true); el.addEventListener('pointercancel', up, true);
+    return () => { el.removeEventListener('pointerdown', down, true); el.removeEventListener('pointermove', move, true); el.removeEventListener('pointerup', up, true); el.removeEventListener('pointercancel', up, true); };
+  }, [penOnly, !!doc]);
 
   const save = async (pageId: number, next: PageContent) => {
     await db.pages.update(pageId, next);
@@ -248,7 +281,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} onImage={addImage} />
-      <div ref={scroller} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
+      <div ref={scroller} style={penOnly ? { touchAction: 'none' } : undefined} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
         {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH, c = cur(p), src = p.srcPage ?? p.index + 1, pageLinks = links.filter(l => l.fromPage === p.index); return (
           <div key={p.id} id={`pg-${p.index}`} className="relative mx-auto mb-6" style={{ width: pw * z, height: ph * z }} onPointerDownCapture={() => (activePage.current = p.index)}>
             <div className="absolute inset-0 origin-top-left shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})`, background: isPdf ? '#fff' : '#fffdf7' }}>
