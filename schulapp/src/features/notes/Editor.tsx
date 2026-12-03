@@ -24,7 +24,7 @@ const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shape
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
 const field = 'touch-target bg-[var(--surface)] rounded-xl px-2 outline-none';
 
-export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: number; onClose: () => void; onOpenDoc: (id: number, page?: number) => void; targetPage?: number | null }) {
+export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }: { docId: number; onClose: () => void; onOpenDoc: (id: number, page?: number) => void; targetPage?: number | null; focus?: boolean; onFocus?: () => void }) {
   const doc = useLiveQuery(() => db.docs.get(docId), [docId]);
   const pages = useLiveQuery(() => db.pages.where('docId').equals(docId).sortBy('index'), [docId]) ?? [];
   const subjects = useLiveQuery(() => db.subjects.toArray(), []) ?? [];
@@ -264,6 +264,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage }: { docId: numbe
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
       <div className="h-1.5" style={{ background: subjColor }} />
       <div className="flex items-center gap-1 px-2 py-1.5">
+        {onFocus && <button className="touch-target w-11 grid place-items-center rounded-full hover:bg-[var(--surface)] shrink-0" onClick={onFocus} title={focus ? 'Seitenleiste und Kopfzeile wieder einblenden' : 'Nur das Blatt anzeigen (Vollbild)'}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{focus ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg></button>}
         <input key={doc.id + 't'} className="touch-target flex-1 min-w-0 px-3 rounded-xl bg-transparent hover:bg-[var(--surface)] focus:bg-[var(--surface)] outline-none text-lg font-medium" defaultValue={doc.title} onBlur={e => patch({ title: e.target.value || 'Ohne Titel' })} />
         <Menu align="right" width="w-80" title="Details: Fach, Lehrer, Datum, Tags…" className="text-sm"
           button={<span className="flex items-center gap-2"><i className="w-3 h-3 rounded-full" style={{ background: subjColor }} />{subjects.find(x => x.id === doc.subjectId)?.name ?? 'Kein Fach'}<span className="text-[var(--muted)]">▾</span></span>}>
