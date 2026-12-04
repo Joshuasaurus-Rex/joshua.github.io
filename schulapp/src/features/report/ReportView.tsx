@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import type { Report } from '../../db/schema';
 import { download } from '../pdf/export';
 import { Menu } from '../../components/Menu';
+import { nachweisPdf, pdfFirstPageUrl } from './nachweisPdf';
 import { DAYS, PLACEHOLDERS, dayData, de, defaultTemplate, deNum, deNum1, type Day, docxToHtml, fillTemplate, iso, isoWeek, mondayOfWeek, scanTemplate, type ReportData } from './docx';
 
 const profile = () => JSON.parse(localStorage.getItem('azubi') ?? '{}') as { name?: string; beruf?: string; jahr?: string; abteilung?: string; stunden?: string };
@@ -86,7 +87,7 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
   const [abt, setAbt] = useState(initial.abteilung ?? pr.abteilung ?? ''); const [bem, setBem] = useState(initial.bemerkungen ?? '');
   const [days, setDays] = useState<Day[]>(() => initial.days ?? DAYS.map(() => ({ text: '', hours: pr.stunden ?? '7,8' })));
   const setDay = (i: number, p: Partial<Day>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...p } : x)));
-  const [html, setHtml] = useState(''); const [err, setErr] = useState(''); const [pick, setPick] = useState<number | null>(null);
+  const [html, setHtml] = useState(''); const [img, setImg] = useState(''); const [err, setErr] = useState(''); const [pick, setPick] = useState<number | null>(null);
   const dd = useMemo(() => dayData(days), [days]);
   const dayDate = (i: number) => iso(new Date(+new Date(from + 'T12:00:00Z') + i * 864e5));
 
@@ -108,8 +109,10 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
     initial.id ? await db.reports.update(initial.id, rec) : await db.reports.add(rec as Report);
   };
   const doDocx = async () => { const b = await build(); if (b) { download(b, `Ausbildungsnachweis_KW${week}_${year}.docx`); save(); } };
-  const doPreview = async () => { const b = await build(); if (b) setHtml(await docxToHtml(b)); };
+  const builtin = tplId === 0;   // eingebaute Vorlage → echtes 1:1-PDF möglich
+  const doPreview = async () => { setImg(''); setHtml(''); if (builtin) { try { setImg(await pdfFirstPageUrl(await nachweisPdf(data))); } catch (e) { setErr('Vorschau fehlgeschlagen: ' + (e as Error).message); } return; } const b = await build(); if (b) setHtml(await docxToHtml(b)); };
   const doPdf = async () => {
+    if (builtin) { try { download(await nachweisPdf(data), `Ausbildungsnachweis_KW${week}_${year}.pdf`); save(); } catch (e) { setErr('PDF fehlgeschlagen: ' + (e as Error).message); } return; }
     const b = await build(); if (!b) return; const h = await docxToHtml(b), w = window.open('', '_blank'); if (!w) return setErr('Pop-up wurde blockiert. Bitte erlauben.');
     w.document.write(`<!doctype html><title>Ausbildungsnachweis KW${week}</title><style>body{font:12pt Arial;margin:2cm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #888;padding:4px 6px;vertical-align:top}</style>${h}`);
     w.document.close(); w.focus(); setTimeout(() => w.print(), 300); save();
@@ -147,10 +150,11 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
       {err && <div className="text-red-500 text-sm">{err}</div>}
       <div className="flex flex-wrap gap-2">
         <button className="touch-target px-5 rounded-xl bg-[var(--accent)] text-black font-medium" onClick={doDocx}>⬇ Word (.docx)</button>
-        <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={doPdf}>⬇ PDF (vereinfacht)</button>
+        <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={doPdf}>⬇ PDF</button>
         <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={doPreview}>👁 Vorschau</button>
         <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={async () => { await save(); onClose(); }}>💾 Speichern</button>
       </div>
+      {img && <img src={img} alt="Vorschau" className="rounded-xl bg-white w-full max-w-3xl mx-auto" />}
       {html && <div className="rounded-xl bg-white text-black p-6 overflow-auto max-h-[60vh] [&_table]:border-collapse [&_td]:border [&_td]:border-gray-400 [&_td]:p-1.5" dangerouslySetInnerHTML={{ __html: html }} />}
       {html && <p className="text-xs text-[var(--muted)]">Vereinfachte Vorschau – das genaue Layout siehst du in der Word-Datei. Beim PDF-Druck „Als PDF speichern" wählen.</p>}
     </section>
