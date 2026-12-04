@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, requestPersistence } from './db/db';
+import type { Paper } from './db/schema';
 import { Sidebar, type Filter, type View } from './components/Sidebar';
 import { Menu, MenuItem } from './components/Menu';
 import { Editor } from './features/notes/Editor';
@@ -70,11 +71,11 @@ export default function App() {
   const docCount = useLiveQuery(() => db.docs.count(), []) ?? 0;
   const backupDue = docCount > 0 && Date.now() - lastBackup() > 7 * 864e5;
 
-  const newNote = async () => {
+  const newNote = async (paper: Paper = 'lined') => {
     const now = Date.now();
     const id = (await db.docs.add({ kind: 'note', title: 'Neue Notiz', folderId: filter.folderId ?? null, subjectId: filter.subjectId, teacherId: filter.teacherId, tags: [], status: 'neu',
-      date: new Date().toISOString().slice(0, 10), paper: 'lined', text: '', pageCount: 1, createdAt: now, updatedAt: now })) as number;
-    await db.pages.add({ docId: id, index: 0, strokes: [], textBoxes: [], shapes: [] });
+      date: new Date().toISOString().slice(0, 10), paper, text: '', pageCount: 1, createdAt: now, updatedAt: now })) as number;
+    await db.pages.add({ docId: id, index: 0, strokes: [], textBoxes: [], shapes: [], paper });
     setView('notes'); setDocId(id);
   };
   const onPdfs = async (files: FileList | File[]) => {
@@ -92,7 +93,9 @@ export default function App() {
         <span className="flex-1" />
         <Menu align="right" width="w-60" button={<span className="font-medium">{busy ? 'Importiere…' : '＋ Neu'}</span>} className="bg-[var(--accent)] !text-black hover:!bg-[var(--accent)] hover:brightness-110">
           {close => <>
-            <MenuItem onClick={() => { close(); newNote(); }}>✏️ Neue Notiz</MenuItem>
+            <MenuItem onClick={() => { close(); newNote('lined'); }}>✏️ Neue Notiz (liniert)</MenuItem>
+            <MenuItem onClick={() => { close(); newNote('grid'); }}>▦ Neue Notiz (kariert)</MenuItem>
+            <MenuItem onClick={() => { close(); newNote('blank'); }}>▢ Neue Notiz (blanko)</MenuItem>
             <MenuItem onClick={() => { close(); pdfInput.current?.click(); }}>📄 PDF importieren</MenuItem>
             <MenuItem onClick={() => { close(); setScan(true); }}>📷 Dokument scannen</MenuItem>
           </>}

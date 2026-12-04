@@ -44,6 +44,8 @@ export interface Page extends Syncable {
   images?: ImageItem[];
   /** PDF: Nummer der Originalseite (1-basiert). 0 = eingefügte Leerseite. Fehlt bei älteren Daten → index+1. */
   srcPage?: number;
+  /** Papier dieser Seite (Notizen und eingefügte Leerseiten); fehlt → Papier des Blatts. */
+  paper?: Paper;
 }
 export interface ImageItem { id: string; blobId: number; x: number; y: number; w: number; h: number }
 export interface Stroke {
