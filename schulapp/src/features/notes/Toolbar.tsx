@@ -13,7 +13,7 @@ const ICON: Record<string, string> = {
 const ic = (k: string) => <I d={ICON[k]} />;
 const MAIN: [Tool, string, string][] = [['pen', 'pen', 'Stift (P)'], ['highlighter', 'highlighter', 'Textmarker (H)'], ['eraser', 'eraser', 'Radierer (E)'], ['text', 'text', 'Textfeld (T)'], ['select', 'select', 'Auswahl: Bilder bewegen, Links öffnen (V)'], ['link', 'link', 'Link setzen: Bereich aufziehen (K)']];
 const SHAPES: [Tool, string][] = [['line', 'Linie (L)'], ['arrow', 'Pfeil (A)'], ['rect', 'Rechteck (R)'], ['ellipse', 'Ellipse (O)']];
-const COLORS = ['#111111', '#1d4ed8', '#dc2626', '#16a34a', '#ea8f00', '#7c3aed', '#0891b2', '#db2777'];
+export const COLORS = ['#111111', '#1d4ed8', '#dc2626', '#16a34a', '#ea8f00', '#7c3aed', '#0891b2', '#db2777'];
 
 interface Props {
   tool: Tool; setTool: (t: Tool) => void; color: string; setColor: (c: string) => void; size: number; setSize: (s: number) => void;

@@ -11,7 +11,7 @@ export function startDrag(e: React.PointerEvent, z: number, onMove: (dx: number,
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
 }
 
-export type Live = { id: string; dx: number; dy: number; dw?: number } | null;
+export type Live = { id: string; dx: number; dy: number; dw?: number; dh?: number } | null;
 
 function Img({ im, live }: { im: ImageItem; live: Live }) {
   const url = useBlobUrl(im.blobId), l = live?.id === im.id ? live : null;
