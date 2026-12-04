@@ -4,9 +4,9 @@ import { db } from '../../db/db';
 import type { Report } from '../../db/schema';
 import { download } from '../pdf/export';
 import { Menu } from '../../components/Menu';
-import { PLACEHOLDERS, de, defaultTemplate, docxToHtml, fillTemplate, iso, isoWeek, mondayOfWeek, scanTemplate, type ReportData } from './docx';
+import { DAYS, PLACEHOLDERS, dayData, de, defaultTemplate, deNum, deNum1, type Day, docxToHtml, fillTemplate, iso, isoWeek, mondayOfWeek, scanTemplate, type ReportData } from './docx';
 
-const profile = () => JSON.parse(localStorage.getItem('azubi') ?? '{}') as { name?: string; beruf?: string; jahr?: string };
+const profile = () => JSON.parse(localStorage.getItem('azubi') ?? '{}') as { name?: string; beruf?: string; jahr?: string; abteilung?: string; stunden?: string };
 const field = 'touch-target bg-[var(--surface)] rounded-xl px-3 outline-none w-full';
 const Lbl = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="flex flex-col gap-1 text-sm"><span className="text-[var(--muted)]">{t}</span>{children}</label>;
 
@@ -34,7 +34,7 @@ export function ReportView() {
   };
   const newReport = () => {
     const { year, week } = isoWeek(new Date()), mon = mondayOfWeek(year, week), pr = profile();
-    setEdit({ week, year, dateFrom: iso(mon), dateTo: iso(new Date(+mon + 4 * 864e5)), tasks: '', school: '', hours: 40, hoursSchool: 0, templateId: tplId, ...{ _p: pr } });
+    setEdit({ week, year, dateFrom: iso(mon), dateTo: iso(new Date(+mon + 4 * 864e5)), tasks: '', school: '', hours: 0, hoursSchool: 0, templateId: tplId, ...{ _p: pr } });
   };
 
   return (
@@ -83,24 +83,28 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
   const [name, setName] = useState(pr.name ?? ''); const [beruf, setBeruf] = useState(pr.beruf ?? ''); const [jahr, setJahr] = useState(pr.jahr ?? '');
   const [week, setWeek] = useState(initial.week ?? 1); const [year, setYear] = useState(initial.year ?? new Date().getFullYear());
   const [from, setFrom] = useState(initial.dateFrom ?? ''); const [to, setTo] = useState(initial.dateTo ?? '');
-  const [tasks, setTasks] = useState(initial.tasks ?? ''); const [school, setSchool] = useState(initial.school ?? '');
-  const [hb, setHb] = useState(initial.hours ?? 40); const [hs, setHs] = useState(initial.hoursSchool ?? 0);
-  const [html, setHtml] = useState(''); const [err, setErr] = useState(''); const [pick, setPick] = useState(false);
+  const [abt, setAbt] = useState(initial.abteilung ?? pr.abteilung ?? ''); const [bem, setBem] = useState(initial.bemerkungen ?? '');
+  const [days, setDays] = useState<Day[]>(() => initial.days ?? DAYS.map(() => ({ text: '', hours: pr.stunden ?? '7,8' })));
+  const setDay = (i: number, p: Partial<Day>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const [html, setHtml] = useState(''); const [err, setErr] = useState(''); const [pick, setPick] = useState<number | null>(null);
+  const dd = useMemo(() => dayData(days), [days]);
+  const dayDate = (i: number) => iso(new Date(+new Date(from + 'T12:00:00Z') + i * 864e5));
 
   const setWeekYear = (w: number, y: number) => { setWeek(w); setYear(y); if (w >= 1 && w <= 53) { const m = mondayOfWeek(y, w); setFrom(iso(m)); setTo(iso(new Date(+m + 4 * 864e5))); } };
   const data: ReportData = useMemo(() => ({
-    name, beruf, ausbildungsjahr: jahr, kw: String(week), jahr: String(year), von: de(from), bis: de(to), taetigkeiten: tasks, schule: school,
-    stunden_betrieb: String(hb), stunden_schule: String(hs), stunden_gesamt: String(hb + hs), datum: de(iso(new Date())),
-  }), [name, beruf, jahr, week, year, from, to, tasks, school, hb, hs]);
+    name, beruf, ausbildungsjahr: jahr, kw: String(week), jahr: String(year), von: de(from), bis: de(to), von_kurz: de(from).slice(0, 6), bis_kurz: de(to).slice(0, 6),
+    abteilung: abt, bemerkungen: bem, taetigkeiten: days.map(d => d.text).filter(Boolean).join('\n'), schule: '',
+    stunden_betrieb: deNum(dd.total), stunden_schule: '0', stunden_gesamt: deNum1(dd.total), datum: de(iso(new Date())), ...dd.data,
+  }), [name, beruf, jahr, week, year, from, to, abt, bem, days, dd]);
 
   const build = async () => {
     setErr('');
-    try { localStorage.setItem('azubi', JSON.stringify({ name, beruf, jahr })); return fillTemplate(await loadTemplate(tplId), data); }
+    try { localStorage.setItem('azubi', JSON.stringify({ name, beruf, jahr, abteilung: abt, stunden: days.find(d => d.hours)?.hours ?? '7,8' })); return fillTemplate(await loadTemplate(tplId), data); }
     catch (e) { const er = e as { properties?: { errors?: { properties?: { explanation?: string } }[] }; message?: string };
       setErr('Vorlage konnte nicht befüllt werden. ' + (er.properties?.errors?.map(x => x.properties?.explanation).filter(Boolean).join(' ') || er.message)); return null; }
   };
   const save = async () => {
-    const rec = { templateId: tplId, week, year, dateFrom: from, dateTo: to, tasks, school, hours: hb, hoursSchool: hs, createdAt: Date.now() };
+    const rec = { templateId: tplId, week, year, dateFrom: from, dateTo: to, tasks: data.taetigkeiten, school: '', hours: dd.total, hoursSchool: 0, days, bemerkungen: bem, abteilung: abt, createdAt: Date.now() };
     initial.id ? await db.reports.update(initial.id, rec) : await db.reports.add(rec as Report);
   };
   const doDocx = async () => { const b = await build(); if (b) { download(b, `Ausbildungsnachweis_KW${week}_${year}.docx`); save(); } };
@@ -125,22 +129,25 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
         <Lbl t="Von"><input type="date" className={field} value={from} onChange={e => setFrom(e.target.value)} /></Lbl>
         <Lbl t="Bis"><input type="date" className={field} value={to} onChange={e => setTo(e.target.value)} /></Lbl>
       </div>
-      <Lbl t="Ausgeführte Tätigkeiten (Betrieb) – eine Zeile pro Punkt">
-        <textarea className={`${field} py-2 min-h-32`} value={tasks} onChange={e => setTasks(e.target.value)} placeholder={'• Kundenanfragen bearbeitet\n• Inventur durchgeführt'} /></Lbl>
-      <div className="flex flex-col gap-1 text-sm">
-        <div className="flex items-center"><span className="text-[var(--muted)] flex-1">Berufsschulinhalte / Unterricht</span>
-          <button className="touch-target px-3 rounded-xl bg-[var(--surface)]" onClick={() => setPick(!pick)}>📝 Aus Mitschriften übernehmen</button></div>
-        {pick && <NotePicker from={from} to={to} onAdd={t => { setSchool(s => (s ? s + '\n' : '') + t); setPick(false); }} />}
-        <textarea className={`${field} py-2 min-h-32`} value={school} onChange={e => setSchool(e.target.value)} placeholder={'• Mathe: Dreisatz\n• Wirtschaft: Kostenrechnung'} />
+      <Lbl t="Ausbildungsabteilung"><input className={field} value={abt} onChange={e => setAbt(e.target.value)} placeholder="z. B. Kundenbetreuung" /></Lbl>
+      <div className="flex flex-col gap-3">
+        {DAYS.map(([k, label], i) => { const n = days[i].text.split('\n').filter(l => l.trim()).length; return (
+          <div key={k} className="rounded-xl border border-[var(--line)] p-3 flex flex-col gap-2">
+            <div className="flex items-center gap-2 flex-wrap"><b className="flex-1">{label} <span className="font-normal text-[var(--muted)] text-sm">{de(dayDate(i)).slice(0, 6)}</span></b>
+              <span className={`text-xs ${n > 4 ? 'text-red-500' : 'text-[var(--muted)]'}`}>{n}/4 Zeilen</span>
+              <button className="touch-target px-3 rounded-xl bg-[var(--surface)] text-sm" onClick={() => setPick(pick === i ? null : i)}>📝 Mitschriften</button>
+              <label className="flex items-center gap-1 text-sm">Std. <input inputMode="decimal" className={`${field} !w-20 text-center`} value={days[i].hours} onChange={e => setDay(i, { hours: e.target.value })} /></label></div>
+            {pick === i && <NotePicker from={dayDate(i)} to={dayDate(i)} onAdd={t => { setDay(i, { text: (days[i].text ? days[i].text + '\n' : '') + t.split('\n').filter(l => l.startsWith('•')).map(l => l.slice(2)).join('\n') }); setPick(null); }} />}
+            <textarea className={`${field} py-2 min-h-24`} rows={4} value={days[i].text} onChange={e => setDay(i, { text: e.target.value })} placeholder={'Eine Tätigkeit pro Zeile (max. 4 Zeilen)'} />
+          </div>); })}
       </div>
-      <div className="grid grid-cols-2 gap-3 max-w-sm">
-        <Lbl t="Stunden Betrieb"><input type="number" min={0} step={0.5} className={field} value={hb} onChange={e => setHb(+e.target.value)} /></Lbl>
-        <Lbl t="Stunden Schule"><input type="number" min={0} step={0.5} className={field} value={hs} onChange={e => setHs(+e.target.value)} /></Lbl>
-      </div>
+      {dd.overflow.length > 0 && <div className="text-amber-500 text-sm">Mehr als 4 Zeilen bei {dd.overflow.join(', ')}: Die Vorlage hat nur 4 Zeilen pro Tag, der Rest wird an Zeile 4 angehängt.</div>}
+      <div className="flex items-center gap-4 flex-wrap"><div className="text-lg">Wochenstunden: <b>{deNum1(dd.total)}</b></div></div>
+      <Lbl t="Besondere Bemerkungen"><textarea className={`${field} py-2 min-h-20`} value={bem} onChange={e => setBem(e.target.value)} /></Lbl>
       {err && <div className="text-red-500 text-sm">{err}</div>}
       <div className="flex flex-wrap gap-2">
         <button className="touch-target px-5 rounded-xl bg-[var(--accent)] text-black font-medium" onClick={doDocx}>⬇ Word (.docx)</button>
-        <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={doPdf}>⬇ PDF (Drucken)</button>
+        <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={doPdf}>⬇ PDF (vereinfacht)</button>
         <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={doPreview}>👁 Vorschau</button>
         <button className="touch-target px-5 rounded-xl bg-[var(--surface)]" onClick={async () => { await save(); onClose(); }}>💾 Speichern</button>
       </div>
