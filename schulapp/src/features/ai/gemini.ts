@@ -5,7 +5,7 @@ export const getAi = () => ({ key: localStorage.getItem(K) ?? '', model: localSt
 export const setAi = (key: string, model: string) => { localStorage.setItem(K, key.trim()); localStorage.setItem(M, model.trim() || DEFAULT_MODEL); };
 
 export const MODES = {
-  check: 'Prüfe meine Antworten. Das können Rechenaufgaben, Lückentexte, Ankreuzaufgaben, Zuordnungen, Kurzantworten oder Tabellen sein. Antworte SEHR KURZ, pro Aufgabe genau eine Zeile (bei Lückentext/Zuordnung/Tabellen: pro Lücke bzw. Zeile, nummeriert wie auf dem Blatt). Richtig: „Aufgabe 1: ✅“. Falsch: „Aufgabe 2: ❌ – Ich lese: <meine Antwort, genau wie geschrieben>; richtig wäre: <deine Antwort>“. Ist dir meine Handschrift nicht sicher lesbar, schreibe „Aufgabe 3: ❓ – ich kann <was> nicht sicher lesen“ statt zu raten. Löse jede Aufgabe selbst, bevor du urteilst, und nenne ❌ nur, wenn meine Antwort inhaltlich wirklich abweicht (bei Zahlen zählt Rundung im Rahmen der Aufgabe nicht als Fehler; bei Wörtern sind gleichwertige Formulierungen und kleine Schreibfehler okay, sofern der Fachbegriff stimmt). Offene Fragen ohne eindeutige Lösung: schreibe „Aufgabe 4: ➖ – offene Frage, nicht bewertbar“ oder bewerte nur, ob die Antwort fachlich stimmt. Kein Lob, keine Einleitung, kein Fazit, keine Hinweise zur Form. Wenn alles stimmt, schreibe nur „Alles richtig ✅“.',
+  check: 'Prüfe meine Antworten. Das können Rechenaufgaben, Lückentexte, Ankreuzaufgaben, Zuordnungen, Kurzantworten oder Tabellen sein. Antworte SEHR KURZ, pro Aufgabe genau eine Zeile (bei Lückentext/Zuordnung/Tabellen: pro Lücke bzw. Zeile, nummeriert wie auf dem Blatt). Richtig: „Aufgabe 1: ✅“. Falsch: „Aufgabe 2: ❌ – Ich lese: <meine Antwort, genau wie geschrieben>; richtig wäre: <deine Antwort>“. Ist dir meine Handschrift nicht sicher lesbar, schreibe „Aufgabe 3: ❓ – ich kann <was> nicht sicher lesen“ statt zu raten. Löse jede Aufgabe selbst, vergleiche dann Wort für Wort bzw. Zahl für Zahl meine gelesene Antwort mit deiner Lösung: Sind sie gleich, ist es IMMER ✅ (niemals ❌ mit gleichen Werten). Nenne ❌ nur, wenn meine Antwort inhaltlich wirklich abweicht (bei Zahlen zählt Rundung im Rahmen der Aufgabe nicht als Fehler; bei Wörtern sind gleichwertige Formulierungen und kleine Schreibfehler okay, sofern der Fachbegriff stimmt). Offene Fragen ohne eindeutige Lösung: schreibe „Aufgabe 4: ➖ – offene Frage, nicht bewertbar“ oder bewerte nur, ob die Antwort fachlich stimmt. Kein Lob, keine Einleitung, kein Fazit, keine Hinweise zur Form. Wenn alles stimmt, schreibe nur „Alles richtig ✅“.',
   solution: 'Prüfe die Aufgaben und Ergebnisse auf dieser Seite und zeige bei Fehlern den korrekten Lösungsweg Schritt für Schritt.',
   feedback: 'Gib Feedback zu dem Text auf dieser Seite: Inhalt, Verständlichkeit, Rechtschreibung und Fachbegriffe. Nenne konkrete Verbesserungen.',
   explain: 'Erkläre die Inhalte dieser Seite einfach und verständlich, so dass man sie fürs Lernen nutzen kann. Fasse am Ende die wichtigsten Punkte in Stichpunkten zusammen.',
@@ -24,6 +24,19 @@ export type Kind = keyof typeof KINDS;
 
 const SYSTEM = 'Du bist ein geduldiger Nachhilfelehrer für eine Schülerin oder einen Schüler in Schule bzw. Ausbildung (Deutschland). Antworte auf Deutsch, so kurz wie möglich und ohne Floskeln, ohne Markdown-Tabellen; Formeln als normaler Text. Das Bild ist eine Seite aus einem digitalen Heft (Handschrift und/oder Druck). Wenn du etwas nicht sicher lesen kannst, sage das ausdrücklich, statt zu raten.';
 
+/** Korrigiert Widersprüche der KI: steht bei ❌ „Ich lese: A; richtig wäre: B“ und A = B (auch als Zahl/Bruch), ist es ✅. */
+const nums = (t: string) => [...t.replace(/,/g, '.').matchAll(/(-?\d+(?:\.\d+)?)(?:\s*\/\s*(\d+(?:\.\d+)?))?/g)].map(m => (m[2] ? +m[1] / +m[2] : +m[1]));
+const tail = (t: string) => t.replace(/\(.*?\)/g, '').split('=').pop()!.replace(/[\s.;]+$/g, '').replace(/\s+/g, '').toLowerCase();
+export function fixVerdicts(text: string): string {
+  return text.split('\n').map(l => {
+    const m = l.match(/^(.*?):?\s*❌\s*[–-]\s*Ich lese:?\s*(.*?);\s*richtig wäre:?\s*(.*)$/i); if (!m) return l;
+    const a = tail(m[2]).replace(/,/g, '.'), b = tail(m[3].replace(/\s*\((?:oder )?ca\..*$/i, '')).replace(/,/g, '.');
+    const na = nums(tail(m[2])), nb = nums(m[3].split('=').pop()!);
+    const same = a === b || (na.length === 1 && nb.some(x => Math.abs(x - na[0]) <= 0.005 * Math.max(1, Math.abs(x))));
+    return same ? `${m[1]}: ✅` : l;
+  }).join('\n');
+}
+
 export async function askGemini(images: string[], prompt: string, signal?: AbortSignal, onText?: (t: string) => void, onRetry?: (sec: number, n: number) => void): Promise<string> {
   const { key, model } = getAi();
   if (!key) throw new Error('Kein API-Key eingetragen.');
@@ -35,6 +48,7 @@ export async function askGemini(images: string[], prompt: string, signal?: Abort
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM }] },
+          generationConfig: { temperature: 0.2 },
           contents: [{ role: 'user', parts: [...images.map(data => ({ inlineData: { mimeType: 'image/jpeg', data } })), { text: prompt }] }],
         }),
       });
@@ -63,7 +77,7 @@ export async function askGemini(images: string[], prompt: string, signal?: Abort
     try {
       const j = JSON.parse(line.slice(5));
       if (j.promptFeedback?.blockReason) block = j.promptFeedback.blockReason;
-      for (const part of j.candidates?.[0]?.content?.parts ?? []) if (part.text && !part.thought) { text += part.text; onText?.(text); }
+      for (const part of j.candidates?.[0]?.content?.parts ?? []) if (part.text && !part.thought) { text += part.text; onText?.(fixVerdicts(text)); }
     } catch { /* unvollständige Zeile */ }
   };
   for (;;) {
@@ -72,7 +86,7 @@ export async function askGemini(images: string[], prompt: string, signal?: Abort
     let i; while ((i = buf.indexOf('\n')) >= 0) { eat(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
   }
   eat(buf.trim());
-  text = text.trim();
+  text = fixVerdicts(text.trim());
   if (!text) throw new Error(block ? `Von der KI blockiert (${block}).` : 'Leere Antwort.');
   return text;
 }
