@@ -1,47 +1,43 @@
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
+import { NACHWEIS_B64 } from './nachweisVorlage';
+
+export const DAYS: [key: string, label: string][] = [['mo', 'Montag'], ['di', 'Dienstag'], ['mi', 'Mittwoch'], ['do', 'Donnerstag'], ['fr', 'Freitag']];
 
 /** Alle Platzhalter, die die App befüllt (so heißen sie in der Word-Vorlage: {kw}, {taetigkeiten}, …). */
 export const PLACEHOLDERS: [key: string, label: string][] = [
   ['name', 'Name Auszubildende/r'], ['beruf', 'Ausbildungsberuf'], ['ausbildungsjahr', 'Ausbildungsjahr'],
   ['kw', 'Kalenderwoche'], ['jahr', 'Jahr'], ['von', 'Datum von'], ['bis', 'Datum bis'],
   ['taetigkeiten', 'Betriebliche Tätigkeiten'], ['schule', 'Berufsschule / Unterricht'],
-  ['stunden_betrieb', 'Stunden Betrieb'], ['stunden_schule', 'Stunden Schule'], ['stunden_gesamt', 'Stunden gesamt'], ['datum', 'Heutiges Datum'],
+  ['stunden_betrieb', 'Stunden Betrieb'], ['stunden_schule', 'Stunden Schule'], ['stunden_gesamt', 'Wochenstunden gesamt'], ['datum', 'Heutiges Datum'],
+  ['abteilung', 'Ausbildungsabteilung'], ['von_kurz', 'Woche von (TT.MM.)'], ['bis_kurz', 'Woche bis (TT.MM.)'], ['bemerkungen', 'Besondere Bemerkungen'],
+  ...DAYS.flatMap(([k, n]) => [[`${k}1`, `${n} Zeile 1 (bis ${k}4)`], [`${k}1_h`, `${n} Einzelstunden Zeile 1`], [`${k}_std`, `${n} Stunden gesamt`]] as [string, string][]),
 ];
 
 export type ReportData = Record<string, string>;
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const p = (t: string, bold = false, size = 22) => `<w:p><w:r><w:rPr>${bold ? '<w:b/>' : ''}<w:sz w:val="${size}"/></w:rPr><w:t xml:space="preserve">${esc(t)}</w:t></w:r></w:p>`;
-const cell = (inner: string, w: number, shade = false) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${shade ? '<w:shd w:val="clear" w:color="auto" w:fill="EDEDED"/>' : ''}</w:tcPr>${inner}</w:tc>`;
-const borders = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(b => `<w:${b} w:val="single" w:sz="4" w:space="0" w:color="888888"/>`).join('') + '</w:tblBorders>';
-const table = (rows: string[]) => `<w:tbl><w:tblPr><w:tblW w:w="9400" w:type="dxa"/>${borders}<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>${rows.join('')}</w:tbl>`;
-const row = (...cells: string[]) => `<w:tr>${cells.join('')}</w:tr>`;
-
-/** Standardvorlage mit Platzhaltern – als Ausgangspunkt, bis eine eigene Vorlage hochgeladen wird. */
+/** Standardvorlage: der Ausbildungsnachweis des Betriebs (1:1 wie die Original-Vorlage, mit Platzhaltern). */
 export function defaultTemplate(): Uint8Array {
-  const body = [
-    p('Ausbildungsnachweis', true, 36), p(''),
-    table([
-      row(cell(p('Name', true), 2600, true), cell(p('{name}'), 6800)),
-      row(cell(p('Ausbildungsberuf', true), 2600, true), cell(p('{beruf}'), 6800)),
-      row(cell(p('Ausbildungsjahr', true), 2600, true), cell(p('{ausbildungsjahr}'), 6800)),
-      row(cell(p('Kalenderwoche', true), 2600, true), cell(p('KW {kw} / {jahr}   ({von} – {bis})'), 6800)),
-    ]), p(''),
-    table([
-      row(cell(p('Betriebliche Tätigkeiten', true), 7600, true), cell(p('Stunden', true), 1800, true)),
-      row(cell(p('{taetigkeiten}'), 7600), cell(p('{stunden_betrieb}'), 1800)),
-      row(cell(p('Berufsschule / Unterricht', true), 7600, true), cell(p('Stunden', true), 1800, true)),
-      row(cell(p('{schule}'), 7600), cell(p('{stunden_schule}'), 1800)),
-      row(cell(p('Gesamtstunden', true), 7600, true), cell(p('{stunden_gesamt}', true), 1800, true)),
-    ]), p(''), p(''),
-    p('Datum: {datum}'), p(''), p('______________________          ______________________'), p('Unterschrift Auszubildende/r          Unterschrift Ausbilder/in'),
-  ].join('');
-  const z = new PizZip();
-  z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-  z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  z.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
-  return z.generate({ type: 'uint8array', compression: 'DEFLATE' });
+  const bin = atob(NACHWEIS_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Zahl im deutschen Format (7,8) */
+export const deNum = (n: number) => (Math.round(n * 100) / 100).toString().replace('.', ',');
+export const deNum1 = (n: number) => n.toFixed(1).replace('.', ',');
+export const parseNum = (t: string) => { const n = parseFloat(t.replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+export type Day = { text: string; hours: string };
+/** Tage → Platzhalter (max. 4 Zeilen je Tag, Rest wird an Zeile 4 angehängt). */
+export function dayData(days: Day[]): { data: ReportData; total: number; overflow: string[] } {
+  const data: ReportData = {}; let total = 0; const overflow: string[] = [];
+  DAYS.forEach(([k, name], i) => {
+    const d = days[i] ?? { text: '', hours: '' }, lines = d.text.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length > 4) { overflow.push(name); lines.splice(3, lines.length - 3, lines.slice(3).join('; ')); }
+    for (let j = 0; j < 4; j++) { data[`${k}${j + 1}`] = lines[j] ?? ''; data[`${k}${j + 1}_h`] = ''; }
+    const h = parseNum(d.hours); total += h; data[`${k}_std`] = d.hours.trim() ? deNum(h) : '';
+  });
+  return { data, total, overflow };
 }
 
 const open = (buf: ArrayBuffer | Uint8Array) => new Docxtemplater(new PizZip(buf), { paragraphLoop: true, linebreaks: true, delimiters: { start: '{', end: '}' }, nullGetter: () => '' });

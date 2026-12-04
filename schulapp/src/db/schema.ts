@@ -68,6 +68,7 @@ export interface ReportTemplate extends Syncable { id?: number; name: string; bl
 export interface Report extends Syncable {
   id?: number; templateId: number; week: number; year: number; dateFrom: string; dateTo: string;
   tasks: string; school: string; hours: number; hoursSchool?: number; createdAt: number;
+  days?: { text: string; hours: string }[]; bemerkungen?: string; abteilung?: string;
 }
 
 /** Inhalt einer Seite (Undo/Redo arbeitet auf diesen Snapshots). */
