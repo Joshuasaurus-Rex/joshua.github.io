@@ -8,7 +8,7 @@ const clean = (t: string) => t.replace(/[‐-―]/g, '-').replace(/[‘’]/g, "
   .replace(/[^\x20-\x7E\xA0-\xFF€‚„•]/g, '?').replace(/\s+/g, ' ').trim();
 
 /** Ausbildungsnachweis als PDF: leeres Original-Formular als Hintergrund, Texte an den exakten Feldpositionen. */
-export async function nachweisPdf(data: ReportData): Promise<Blob> {
+export async function nachweisPdf(data: ReportData, signature?: Uint8Array): Promise<Blob> {
   const { BG_B64, POS } = await import('./nachweisPdfBg');
   const doc = await PDFDocument.load(b64(BG_B64)), page = doc.getPage(0), font = await doc.embedFont(StandardFonts.Helvetica);
   const H = page.getHeight(), SIZE = 10;
@@ -26,6 +26,10 @@ export async function nachweisPdf(data: ReportData): Promise<Blob> {
     put(`${k}_std`, 30);
   }
   put('stunden_gesamt', 36, 'r', 538.9); put('datum', 80, 'c');
+  if (signature) {   // Unterschrift über der Linie „Unterschrift des Auszubildenden“
+    const img = await doc.embedPng(signature), h = 30, w = Math.min(110, (img.width / img.height) * h), hh = w / (img.width / img.height);
+    page.drawImage(img, { x: 218 - w / 2, y: H - 728, width: w, height: hh });
+  }
   // Bemerkungen: Umbruch im linken Kasten
   const bem = clean(data.bemerkungen ?? '').length ? (data.bemerkungen ?? '').split('\n') : [], p = POS.bemerkungen; let y = p[1], n = 0; const lines: string[] = [];
   for (const para of bem) { let cur = ''; for (const w of clean(para).split(' ')) { const t = cur ? cur + ' ' + w : w; if (font.widthOfTextAtSize(t, 9) > 192 && cur) { lines.push(cur); cur = w; } else cur = t; } lines.push(cur); }

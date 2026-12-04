@@ -1,6 +1,7 @@
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import { NACHWEIS_B64 } from './nachweisVorlage';
+import { pngSize } from '../../lib/signature';
 
 export const DAYS: [key: string, label: string][] = [['mo', 'Montag'], ['di', 'Dienstag'], ['mi', 'Mittwoch'], ['do', 'Donnerstag'], ['fr', 'Freitag']];
 
@@ -10,7 +11,7 @@ export const PLACEHOLDERS: [key: string, label: string][] = [
   ['kw', 'Kalenderwoche'], ['jahr', 'Jahr'], ['von', 'Datum von'], ['bis', 'Datum bis'],
   ['taetigkeiten', 'Betriebliche Tätigkeiten'], ['schule', 'Berufsschule / Unterricht'],
   ['stunden_betrieb', 'Stunden Betrieb'], ['stunden_schule', 'Stunden Schule'], ['stunden_gesamt', 'Wochenstunden gesamt'], ['datum', 'Heutiges Datum'],
-  ['abteilung', 'Ausbildungsabteilung'], ['von_kurz', 'Woche von (TT.MM.)'], ['bis_kurz', 'Woche bis (TT.MM.)'], ['bemerkungen', 'Besondere Bemerkungen'],
+  ['abteilung', 'Ausbildungsabteilung'], ['unterschrift', 'Unterschrift (Bild)'], ['von_kurz', 'Woche von (TT.MM.)'], ['bis_kurz', 'Woche bis (TT.MM.)'], ['bemerkungen', 'Besondere Bemerkungen'],
   ...DAYS.flatMap(([k, n]) => [[`${k}1`, `${n} Zeile 1 (bis ${k}4)`], [`${k}1_h`, `${n} Einzelstunden Zeile 1`], [`${k}_std`, `${n} Stunden gesamt`]] as [string, string][]),
 ];
 
@@ -50,8 +51,26 @@ export function scanTemplate(buf: ArrayBuffer | Uint8Array): { found: string[]; 
   return { found: found.filter(f => known.includes(f)), unknown: found.filter(f => !known.includes(f)) };
 }
 
-export function fillTemplate(buf: ArrayBuffer | Uint8Array, data: ReportData): Blob {
-  const doc = open(buf); doc.render(data);
+const SIG = '§SIG§';
+/** Unterschrift-Bild anstelle des Platzhalters {unterschrift} einsetzen (Höhe 1,1 cm). */
+function insertSignature(zip: PizZip, png: Uint8Array) {
+  const f = zip.file('word/document.xml'); if (!f) return;
+  let xml = f.asText(); const re = new RegExp('<w:r(?: [^>]*)?>(?:(?!</w:r>)[\\s\\S])*?' + SIG + '(?:(?!</w:r>)[\\s\\S])*?</w:r>');
+  if (!re.test(xml)) return;
+  const { w, h } = pngSize(png), cy = 396000, cx = Math.round((cy * w) / Math.max(1, h));
+  const A = 'http://schemas.openxmlformats.org/drawingml/2006/main', P = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+  const draw = `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="9001" name="Unterschrift"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="${A}" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="${A}"><a:graphicData uri="${P}"><pic:pic xmlns:pic="${P}"><pic:nvPicPr><pic:cNvPr id="0" name="unterschrift.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdSig1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  zip.file('word/document.xml', xml.replace(re, draw)); xml = '';
+  zip.file('word/media/unterschrift.png', png);
+  const rels = zip.file('word/_rels/document.xml.rels')!.asText();
+  zip.file('word/_rels/document.xml.rels', rels.replace('</Relationships>', '<Relationship Id="rIdSig1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/unterschrift.png"/></Relationships>'));
+  const ct = zip.file('[Content_Types].xml')!.asText();
+  if (!/Extension="png"/i.test(ct)) zip.file('[Content_Types].xml', ct.replace('<Override', '<Default Extension="png" ContentType="image/png"/><Override'));
+}
+
+export function fillTemplate(buf: ArrayBuffer | Uint8Array, data: ReportData, signature?: Uint8Array): Blob {
+  const doc = open(buf); doc.render({ ...data, unterschrift: signature ? SIG : '' });
+  if (signature) insertSignature(doc.getZip(), signature);
   return doc.getZip().generate({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', compression: 'DEFLATE' });
 }
 

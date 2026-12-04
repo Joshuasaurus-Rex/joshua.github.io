@@ -4,6 +4,8 @@ import { db } from '../../db/db';
 import type { Report } from '../../db/schema';
 import { download } from '../pdf/export';
 import { Menu } from '../../components/Menu';
+import { SignaturePad } from './SignaturePad';
+import { getSig, setSig, sigBytes } from '../../lib/signature';
 import { nachweisPdf, pdfFirstPageUrl } from './nachweisPdf';
 import { DAYS, PLACEHOLDERS, dayData, de, defaultTemplate, deNum, deNum1, type Day, docxToHtml, fillTemplate, iso, isoWeek, mondayOfWeek, scanTemplate, type ReportData } from './docx';
 
@@ -18,6 +20,7 @@ export function ReportView() {
   const [edit, setEdit] = useState<Partial<Report> | null>(null);
   const [check, setCheck] = useState<{ found: string[]; unknown: string[] } | null>(null);
   const [tplMsg, setTplMsg] = useState('');
+  const [sigOpen, setSigOpen] = useState(false); const [sig, setSigState] = useState(getSig());
 
   const loadTemplate = async (id = tplId): Promise<ArrayBuffer | Uint8Array> => {
     const t = id ? templates.find(x => x.id === id) : undefined, rec = t && (await db.blobs.get(t.blobId));
@@ -65,6 +68,14 @@ export function ReportView() {
           {check && <div className="text-xs text-[var(--muted)]">Grün = in der gewählten Vorlage gefunden. {check.unknown.length > 0 && <span className="text-amber-500">Unbekannt (bleibt leer): {check.unknown.map(u => `{${u}}`).join(' ')}</span>}</div>}
         </section>
 
+        <section className="rounded-2xl border border-[var(--line)] p-4 flex items-center gap-3 flex-wrap">
+          <h2 className="font-semibold flex-1">Meine Unterschrift</h2>
+          {sig ? <img src={sig} alt="Unterschrift" className="h-12 bg-white rounded-lg px-2" /> : <span className="text-sm text-[var(--muted)]">noch keine gespeichert</span>}
+          <button className="touch-target px-4 rounded-xl bg-[var(--surface)]" onClick={() => setSigOpen(true)}>✍ {sig ? 'Neu zeichnen' : 'Unterschrift zeichnen'}</button>
+          {sig && <button className="touch-target px-4 rounded-xl bg-[var(--surface)] text-red-500" onClick={() => { setSig(''); setSigState(''); }}>Löschen</button>}
+        </section>
+        {sigOpen && <SignaturePad onClose={() => setSigOpen(false)} onSaved={() => setSigState(getSig())} />}
+
         <section className="flex flex-col gap-2">
           <h2 className="font-semibold">Bisherige Nachweise</h2>
           {!reports.length && <div className="text-[var(--muted)] p-4 rounded-2xl border border-dashed border-[var(--line)]">Noch keine Nachweise. Mit dem Button oben legst du den ersten an.</div>}
@@ -89,6 +100,7 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
   const setDay = (i: number, p: Partial<Day>) => setDays(d => d.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const [html, setHtml] = useState(''); const [img, setImg] = useState(''); const [err, setErr] = useState(''); const [pick, setPick] = useState<number | null>(null);
   const dd = useMemo(() => dayData(days), [days]);
+  const hasSig = !!getSig(); const [useSig, setUseSig] = useState(true); const sigPng = () => (hasSig && useSig ? sigBytes(getSig()) : undefined);
   const dayDate = (i: number) => iso(new Date(+new Date(from + 'T12:00:00Z') + i * 864e5));
 
   const setWeekYear = (w: number, y: number) => { setWeek(w); setYear(y); if (w >= 1 && w <= 53) { const m = mondayOfWeek(y, w); setFrom(iso(m)); setTo(iso(new Date(+m + 4 * 864e5))); } };
@@ -100,7 +112,7 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
 
   const build = async () => {
     setErr('');
-    try { localStorage.setItem('azubi', JSON.stringify({ name, beruf, jahr, abteilung: abt, stunden: days.find(d => d.hours)?.hours ?? '7,8' })); return fillTemplate(await loadTemplate(tplId), data); }
+    try { localStorage.setItem('azubi', JSON.stringify({ name, beruf, jahr, abteilung: abt, stunden: days.find(d => d.hours)?.hours ?? '7,8' })); return fillTemplate(await loadTemplate(tplId), data, sigPng()); }
     catch (e) { const er = e as { properties?: { errors?: { properties?: { explanation?: string } }[] }; message?: string };
       setErr('Vorlage konnte nicht befüllt werden. ' + (er.properties?.errors?.map(x => x.properties?.explanation).filter(Boolean).join(' ') || er.message)); return null; }
   };
@@ -110,9 +122,9 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
   };
   const doDocx = async () => { const b = await build(); if (b) { download(b, `Ausbildungsnachweis_KW${week}_${year}.docx`); save(); } };
   const builtin = tplId === 0;   // eingebaute Vorlage → echtes 1:1-PDF möglich
-  const doPreview = async () => { setImg(''); setHtml(''); if (builtin) { try { setImg(await pdfFirstPageUrl(await nachweisPdf(data))); } catch (e) { setErr('Vorschau fehlgeschlagen: ' + (e as Error).message); } return; } const b = await build(); if (b) setHtml(await docxToHtml(b)); };
+  const doPreview = async () => { setImg(''); setHtml(''); if (builtin) { try { setImg(await pdfFirstPageUrl(await nachweisPdf(data, sigPng()))); } catch (e) { setErr('Vorschau fehlgeschlagen: ' + (e as Error).message); } return; } const b = await build(); if (b) setHtml(await docxToHtml(b)); };
   const doPdf = async () => {
-    if (builtin) { try { download(await nachweisPdf(data), `Ausbildungsnachweis_KW${week}_${year}.pdf`); save(); } catch (e) { setErr('PDF fehlgeschlagen: ' + (e as Error).message); } return; }
+    if (builtin) { try { download(await nachweisPdf(data, sigPng()), `Ausbildungsnachweis_KW${week}_${year}.pdf`); save(); } catch (e) { setErr('PDF fehlgeschlagen: ' + (e as Error).message); } return; }
     const b = await build(); if (!b) return; const h = await docxToHtml(b), w = window.open('', '_blank'); if (!w) return setErr('Pop-up wurde blockiert. Bitte erlauben.');
     w.document.write(`<!doctype html><title>Ausbildungsnachweis KW${week}</title><style>body{font:12pt Arial;margin:2cm}table{border-collapse:collapse;width:100%}td,th{border:1px solid #888;padding:4px 6px;vertical-align:top}</style>${h}`);
     w.document.close(); w.focus(); setTimeout(() => w.print(), 300); save();
@@ -146,6 +158,7 @@ function Editor({ initial, tplId, loadTemplate, onClose }: { initial: Partial<Re
       </div>
       {dd.overflow.length > 0 && <div className="text-amber-500 text-sm">Mehr als 4 Zeilen bei {dd.overflow.join(', ')}: Die Vorlage hat nur 4 Zeilen pro Tag, der Rest wird an Zeile 4 angehängt.</div>}
       <div className="flex items-center gap-4 flex-wrap"><div className="text-lg">Wochenstunden: <b>{deNum1(dd.total)}</b></div></div>
+      {hasSig && <label className="flex items-center gap-2 touch-target"><input type="checkbox" className="w-5 h-5" checked={useSig} onChange={e => setUseSig(e.target.checked)} />✍ Meine Unterschrift einfügen</label>}
       <Lbl t="Besondere Bemerkungen"><textarea className={`${field} py-2 min-h-20`} value={bem} onChange={e => setBem(e.target.value)} /></Lbl>
       {err && <div className="text-red-500 text-sm">{err}</div>}
       <div className="flex flex-wrap gap-2">
