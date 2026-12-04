@@ -13,7 +13,7 @@ const Lbl = ({ t, children }: { t: string; children: React.ReactNode }) => <labe
 export function ReportView() {
   const reports = useLiveQuery(() => db.reports.toArray().then(r => r.sort((a, b) => b.year - a.year || b.week - a.week)), []) ?? [];
   const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
-  const [tplId, setTplId] = useState<number>(() => Number(localStorage.getItem('tplId') ?? 0));   // 0 = Standardvorlage
+  const [tplId, setTplId] = useState<number>(() => { if (!localStorage.getItem('tplNachweis')) { localStorage.setItem('tplNachweis', '1'); localStorage.setItem('tplId', '0'); return 0; } return Number(localStorage.getItem('tplId') ?? 0); });   // einmalig auf die neue Standardvorlage umstellen   // 0 = Standardvorlage
   const [edit, setEdit] = useState<Partial<Report> | null>(null);
   const [check, setCheck] = useState<{ found: string[]; unknown: string[] } | null>(null);
   const [tplMsg, setTplMsg] = useState('');
@@ -22,7 +22,7 @@ export function ReportView() {
     const t = id ? templates.find(x => x.id === id) : undefined, rec = t && (await db.blobs.get(t.blobId));
     return rec ? rec.data.arrayBuffer() : defaultTemplate();
   };
-  useEffect(() => { localStorage.setItem('tplId', String(tplId)); loadTemplate().then(b => { try { setCheck(scanTemplate(b)); setTplMsg(''); } catch { setCheck(null); setTplMsg('Vorlage konnte nicht gelesen werden.'); } }); }, [tplId, templates.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { localStorage.setItem('tplId', String(tplId)); loadTemplate().then(b => { try { const c = scanTemplate(b); setCheck(c); setTplMsg(c.found.length ? '' : 'Diese Vorlage enthält keine Platzhalter – es würde nichts eingetragen. Wähle „Standardvorlage“ (dein Ausbildungsnachweis).'); } catch { setCheck(null); setTplMsg('Vorlage konnte nicht gelesen werden.'); } }); }, [tplId, templates.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upload = async (f: File | undefined) => {
     if (!f) return;
