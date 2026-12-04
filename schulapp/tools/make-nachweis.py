@@ -60,8 +60,10 @@ set_text(cells(28)[-1], '{stunden_gesamt}', rpr_of(cells(28)[-1]))
 # Bemerkungen (Kasten links) und Datum Auszubildender
 norm_ppr(cells(31)[2]); set_text(cells(31)[2], '{bemerkungen}', rp_text)
 set_text(cells(41)[1], '{datum}', rpr_of(cells(41)[1]))
+# Unterschrift des Auszubildenden (Bild wird beim Erzeugen eingesetzt)
+norm_ppr(cells(40)[2]); set_text(cells(40)[2], '{unterschrift}', rp_text)
 # Reste der Tinten-Beispiele in Zeilen 40/41
-for ri in (40, 41):
+for ri in (41,):
     for ci, c in enumerate(cells(ri)):
         if ci in (2,) and ''.join(c.itertext()).strip(): 
             for p in c.findall('w:p', ns):
