@@ -10,6 +10,8 @@ import { BinderSpine, PageHoles } from '../../components/PageDecor';
 import { useSettings } from '../../lib/settings';
 import { PdfPage } from '../pdf/PdfPage';
 import { download, exportDoc } from '../pdf/export';
+import { TextBar } from './TextBar';
+import { fontFamily, loadTextDef, saveTextDef } from '../../lib/text';
 import { ImageLayer, SelectLayer, startDrag, type Live } from './PageOverlays';
 import { LinkDialog } from './LinkDialog';
 import { LinksMenu } from './LinksMenu';
@@ -42,6 +44,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(0.6);
   const [focusBox, setFocusBox] = useState<string | null>(null);
+  const [activeBox, setActiveBox] = useState<{ pageId: number; id: string } | null>(null);
+  const prevActive = useRef<{ pageId: number; id: string } | null>(null);
   const [live, setLive] = useState<Live>(null);
   const [linkDraft, setLinkDraft] = useState<{ index: number; rect: [number, number, number, number] } | null>(null);
   const activePage = useRef(0);
@@ -91,7 +95,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
       if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); pts.clear(); stop(); return; }
       if (e.pointerType !== 'touch' || rej()) return;
       stop();
-      if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label')) return;
+      if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label,[data-nopan]')) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); sx = e.clientX; sy = e.clientY; lock = null; moved = false; vx = vy = 0; hist = [];
     };
     const move = (e: PointerEvent) => {
@@ -259,15 +263,21 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   const patch = (d: Partial<NonNullable<typeof doc>>) => db.docs.update(docId, { ...d, updatedAt: Date.now() });
 
   const addText = (p: Page, x: number, y: number) => {
-    const id = crypto.randomUUID(); setFocusBox(id);
-    change(p, c => ({ ...c, textBoxes: [...c.textBoxes, { id, x, y, w: 420, text: '', size: 34, color }] }));
+    const id = crypto.randomUUID(), d = loadTextDef(color); setFocusBox(id); setActiveBox({ pageId: p.id!, id });
+    change(p, c => ({ ...c, textBoxes: [...c.textBoxes, { id, x, y, w: 520, text: '', size: d.size, color: d.color, font: d.font, lh: d.lh, bold: d.bold, italic: d.italic }] }));
   };
   const editText = (p: Page, id: string, text: string) => {
-    change(p, c => {
-      const old = c.textBoxes.find(t => t.id === id); if (!old || (old.text === text && text.trim())) return c;
-      return { ...c, textBoxes: text.trim() ? c.textBoxes.map(t => t.id === id ? { ...t, text } : t) : c.textBoxes.filter(t => t.id !== id) };
-    });
+    change(p, c => { const old = c.textBoxes.find(t => t.id === id); if (!old || old.text === text) return c; return { ...c, textBoxes: c.textBoxes.map(t => t.id === id ? { ...t, text } : t) }; });
   };
+  const patchBox = (p: Page, id: string, patch: Partial<import('../../db/schema').TextBox>) => change(p, c => ({ ...c, textBoxes: c.textBoxes.map(t => t.id === id ? { ...t, ...patch } : t) }));
+  const activePg = activeBox ? pages.find(x => x.id === activeBox.pageId) : undefined;
+  const activeTb = activePg && activeBox ? cur(activePg).textBoxes.find(t => t.id === activeBox.id) : undefined;
+  // Leere Textfelder verschwinden, sobald man ein anderes Feld/Werkzeug nutzt; Format-Leiste nur bei Text/Auswahl
+  useEffect(() => {
+    const prev = prevActive.current; prevActive.current = activeBox;
+    if (prev && prev.id !== activeBox?.id) { const pg = pages.find(x => x.id === prev.pageId), t = pg && cur(pg).textBoxes.find(x => x.id === prev.id); if (pg && t && !t.text.trim()) change(pg, c => ({ ...c, textBoxes: c.textBoxes.filter(x => x.id !== prev.id) })); }
+  }, [activeBox?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (tool !== 'text' && tool !== 'select') setActiveBox(null); }, [tool]);
 
   const tagsText = useMemo(() => doc?.tags.join(', ') ?? '', [doc?.tags]);
   if (!doc) return null;
@@ -312,6 +322,10 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
       </div>
       <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} onImage={addImage} />
+      {activeTb && activePg && (tool === 'text' || tool === 'select') && <TextBar box={activeTb}
+        onPatch={pt => { patchBox(activePg, activeTb.id, pt); const { size, color: col, font, lh, bold, italic } = { ...activeTb, ...pt }; saveTextDef({ size, color: col, font, lh, bold, italic }); }}
+        onDelete={() => { change(activePg, c => ({ ...c, textBoxes: c.textBoxes.filter(t => t.id !== activeTb.id) })); setActiveBox(null); }}
+        onDone={() => { (document.activeElement as HTMLElement | null)?.blur?.(); setActiveBox(null); }} />}
       <div ref={scroller} style={penOnly ? { touchAction: 'none' } : undefined} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
         {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH, c = cur(p), src = p.srcPage ?? p.index + 1, pageLinks = links.filter(l => l.fromPage === p.index); return (
           <div key={p.id} id={`pg-${p.index}`} className="relative mx-auto mb-6" style={{ width: pw * z, height: ph * z }} onPointerDownCapture={() => (activePage.current = p.index)}>
@@ -321,14 +335,28 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
               <ImageLayer images={c.images ?? []} live={live} />
               <InkCanvas content={c} w={pw} h={ph} tool={tool} color={color} size={size} penOnly={penOnly} scale={z * dpr}
                 onChange={fn => change(p, fn)} onTextAt={(x, y) => addText(p, x, y)} />
-              {c.textBoxes.map(t => { const l = live?.id === t.id ? live : null, selecting = tool === 'select'; return (
-                <textarea key={t.id} defaultValue={t.text} rows={1} placeholder="Text…" readOnly={selecting}
-                  ref={el => { if (!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; if (focusBox === t.id) setTimeout(() => { el.focus(); setFocusBox(null); }, 30); }}
-                  className={`absolute bg-transparent outline-none resize-none overflow-hidden border border-dashed ${selecting ? 'border-blue-400/70' : 'border-transparent focus:border-blue-400'}`}
-                  style={{ left: t.x + (l?.dx ?? 0), top: t.y + (l?.dy ?? 0), width: t.w, fontSize: t.size, lineHeight: 1.4, color: t.color, pointerEvents: tool === 'text' || selecting ? 'auto' : 'none', cursor: selecting ? 'move' : undefined, touchAction: selecting ? 'none' : undefined }}
-                  onPointerDown={selecting ? e => startDrag(e, z, (dx, dy) => setLive({ id: t.id, dx, dy }), (dx, dy) => { setLive(null); if (dx || dy) change(p, cc => ({ ...cc, textBoxes: cc.textBoxes.map(x => x.id === t.id ? { ...x, x: x.x + dx, y: x.y + dy } : x) })); }) : undefined}
-                  onInput={e => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }}
-                  onBlur={e => editText(p, t.id, e.target.value)} />); })}
+              {c.textBoxes.map(t => {
+                const l = live?.id === t.id ? live : null, selecting = tool === 'select', active = activeBox?.id === t.id;
+                const w = Math.max(80, t.w + (l?.dw ?? 0)), mh = Math.max(0, (t.h ?? 0) + (l?.dh ?? 0));
+                return (
+                <div key={t.id} className="absolute" style={{ left: t.x + (l?.dx ?? 0), top: t.y + (l?.dy ?? 0), width: w, pointerEvents: tool === 'text' || selecting || active ? 'auto' : 'none' }}>
+                  <textarea defaultValue={t.text} rows={1} placeholder="Text…" readOnly={selecting}
+                    ref={el => { if (!el) return; el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, mh) + 'px'; if (focusBox === t.id) setTimeout(() => { el.focus(); setFocusBox(null); }, 30); }}
+                    className={`block w-full bg-transparent outline-none resize-none overflow-hidden border border-dashed ${active || selecting ? 'border-blue-400/70' : 'border-transparent focus:border-blue-400'}`}
+                    style={{ fontFamily: fontFamily(t.font), fontSize: t.size, lineHeight: t.lh ?? 1.4, fontWeight: t.bold ? 700 : 400, fontStyle: t.italic ? 'italic' : 'normal', color: t.color, minHeight: mh, cursor: selecting ? 'move' : undefined, touchAction: selecting ? 'none' : undefined }}
+                    onFocus={() => setActiveBox({ pageId: p.id!, id: t.id })}
+                    onPointerDown={selecting ? e => { setActiveBox({ pageId: p.id!, id: t.id }); startDrag(e, z, (dx, dy) => setLive({ id: t.id, dx, dy }), (dx, dy) => { setLive(null); if (dx || dy) change(p, cc => ({ ...cc, textBoxes: cc.textBoxes.map(x => x.id === t.id ? { ...x, x: x.x + dx, y: x.y + dy } : x) })); }); } : undefined}
+                    onInput={e => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, mh) + 'px'; }}
+                    onBlur={e => editText(p, t.id, e.target.value)} />
+                  {active && !selecting && <>
+                    <div data-nopan className="absolute -left-5 -top-5 w-10 h-10 rounded-full bg-blue-500 text-white grid place-items-center text-lg shadow" style={{ cursor: 'move', touchAction: 'none' }} title="Verschieben"
+                      onPointerDown={e => startDrag(e, z, (dx, dy) => setLive({ id: t.id, dx, dy }), (dx, dy) => { setLive(null); if (dx || dy) patchBox(p, t.id, { x: t.x + dx, y: t.y + dy }); })}>✥</div>
+                    <div data-nopan className="absolute -right-5 -bottom-5 w-10 h-10 rounded-full bg-blue-500 border-4 border-white shadow" style={{ cursor: 'nwse-resize', touchAction: 'none' }} title="Größe ziehen (Breite und Höhe)"
+                      onPointerDown={e => { const h0 = (e.currentTarget.parentElement as HTMLElement).offsetHeight; startDrag(e, z,
+                        (dx, dy) => setLive({ id: t.id, dx: 0, dy: 0, dw: Math.max(80 - t.w, dx), dh: Math.max(h0 + dy, 30) - (t.h ?? 0) }),
+                        (dx, dy) => { setLive(null); patchBox(p, t.id, { w: Math.max(80, t.w + dx), h: Math.max(30, h0 + dy) }); }); }} />
+                  </>}
+                </div>); })}
               <SelectLayer content={c} links={pageLinks} z={z} tool={tool} live={live} setLive={setLive} onChange={fn => change(p, fn)}
                 onOpenLink={openLink} onDeleteLink={id => db.links.delete(id)} onNewLink={rect => setLinkDraft({ index: p.index, rect })} />
             </div>

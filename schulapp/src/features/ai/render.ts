@@ -1,3 +1,4 @@
+import { fontCss } from '../../lib/text';
 import { db } from '../../db/db';
 import type { Doc, Page, PageContent } from '../../db/schema';
 import { drawShape, outline } from '../../components/InkCanvas';
@@ -45,8 +46,8 @@ export async function renderPageJpeg(doc: Doc, page: Page, c: PageContent, width
   g.globalAlpha = 1;
   for (const s of c.shapes) drawShape(g, s);
   for (const t of c.textBoxes) {
-    g.font = `${t.size}px sans-serif`; g.fillStyle = t.color; g.textBaseline = 'top';
-    wrapText(g, t.text, t.w).forEach((ln, i) => g.fillText(ln, t.x, t.y + i * t.size * 1.4));
+    g.font = fontCss(t); g.fillStyle = t.color; g.textBaseline = 'top';
+    wrapText(g, t.text, t.w).forEach((ln, i) => g.fillText(ln, t.x, t.y + i * t.size * (t.lh ?? 1.4)));
   }
   return cv.toDataURL('image/jpeg', quality).split(',')[1];
 }
