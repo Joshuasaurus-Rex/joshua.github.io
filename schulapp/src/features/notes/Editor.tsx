@@ -10,6 +10,7 @@ import { BinderSpine, PageHoles } from '../../components/PageDecor';
 import { useSettings } from '../../lib/settings';
 import { PdfPage } from '../pdf/PdfPage';
 import { download, exportDoc } from '../pdf/export';
+import { MarkDialog } from './MarkDialog';
 import { TextBar } from './TextBar';
 import { fontFamily, loadTextDef, saveTextDef } from '../../lib/text';
 import { ImageLayer, SelectLayer, startDrag, type Live } from './PageOverlays';
@@ -22,7 +23,7 @@ import { AiDialog } from '../ai/AiDialog';
 import { buildPlan, buildPrompt, loadPrefs, sendToGeminiApp, syncFirst } from '../ai/share';
 import { getAi } from '../ai/gemini';
 
-const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [] });
+const content = (p: Page): PageContent => ({ strokes: p.strokes, shapes: p.shapes, textBoxes: p.textBoxes, images: p.images ?? [], marks: p.marks ?? [] });
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
 const PAPERS: [Paper, string][] = [['blank', 'Blanko'], ['lined', 'Liniert'], ['grid', 'Kariert'], ['cornell', 'Cornell']];
 const field = 'touch-target bg-[var(--surface)] rounded-xl px-2 outline-none';
@@ -47,6 +48,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   const [activeBox, setActiveBox] = useState<{ pageId: number; id: string } | null>(null);
   const prevActive = useRef<{ pageId: number; id: string } | null>(null);
   const [live, setLive] = useState<Live>(null);
+  const [markEdit, setMarkEdit] = useState<{ page: Page; mark: import('../../db/schema').Mark; isNew: boolean } | null>(null);
   const [linkDraft, setLinkDraft] = useState<{ index: number; rect: [number, number, number, number] } | null>(null);
   const activePage = useRef(0);
   const links = useLiveQuery(() => db.links.where('fromDocId').equals(docId).toArray(), [docId]) ?? [];
@@ -155,7 +157,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
 
   // Tastenkürzel (Desktop)
   useEffect(() => {
-    const keys: Record<string, Tool> = { v: 'select', k: 'link', p: 'pen', h: 'highlighter', e: 'eraser', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text' };
+    const keys: Record<string, Tool> = { v: 'select', k: 'link', m: 'mark', p: 'pen', h: 'highlighter', e: 'eraser', l: 'line', a: 'arrow', r: 'rect', o: 'ellipse', t: 'text' };
     const h = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -358,7 +360,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
                   </>}
                 </div>); })}
               <SelectLayer content={c} links={pageLinks} z={z} tool={tool} live={live} setLive={setLive} onChange={fn => change(p, fn)}
-                onOpenLink={openLink} onDeleteLink={id => db.links.delete(id)} onNewLink={rect => setLinkDraft({ index: p.index, rect })} />
+                onOpenLink={openLink} onDeleteLink={id => db.links.delete(id)} onNewLink={rect => setLinkDraft({ index: p.index, rect })}
+                onNewMark={rect => setMarkEdit({ page: p, mark: { id: crypto.randomUUID(), x: rect[0], y: rect[1], w: rect[2], h: rect[3], label: '', at: Date.now() }, isNew: true })} onEditMark={m => setMarkEdit({ page: p, mark: m, isNew: false })} />
             </div>
             <div className="absolute top-2 right-2 z-20 flex items-center gap-1 rounded-xl bg-[var(--bg)]/80 backdrop-blur text-xs text-[var(--muted)]">
               <span className="pl-2">{p.index + 1}/{pages.length}</span>
@@ -384,6 +387,9 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
       </div>
       {toast && <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] md:max-w-md rounded-2xl bg-[var(--bg)] border border-[var(--line)] shadow-xl px-4 py-3 text-sm" onClick={() => setToast('')}>{toast}</div>}
       {aiPage && <AiDialog doc={doc} page={aiPage} content={cur(aiPage)} autoRun={aiAuto} onClose={() => setAiPage(null)} />}
+      {markEdit && <MarkDialog mark={markEdit.mark} isNew={markEdit.isNew} onClose={() => setMarkEdit(null)}
+        onSave={m => { const pg = markEdit.page; change(pg, c => ({ ...c, marks: markEdit.isNew ? [...(c.marks ?? []), m] : (c.marks ?? []).map(x => x.id === m.id ? m : x) })); setMarkEdit(null); setToast('🔖 Markiert – siehe „Markierungen“ in der Seitenleiste.'); }}
+        onDelete={() => { const pg = markEdit.page; change(pg, c => ({ ...c, marks: (c.marks ?? []).filter(x => x.id !== markEdit.mark.id) })); setMarkEdit(null); }} />}
       {linkDraft && <LinkDialog fromDocId={docId} fromPage={linkDraft.index} rect={linkDraft.rect} onClose={() => setLinkDraft(null)} />}
     </div>
   );

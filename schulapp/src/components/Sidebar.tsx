@@ -6,7 +6,7 @@ import { childrenOf, descendants, flatTree } from '../lib/folders';
 import type { DocRole, LearnStatus } from '../db/schema';
 
 export interface Filter { subjectId?: number; teacherId?: number; status?: LearnStatus; folderId?: number; role?: DocRole }
-export type View = 'notes' | 'report';
+export type View = 'notes' | 'report' | 'marks';
 const STATUS: LearnStatus[] = ['neu', 'lernen', 'wiederholen', 'sicher'];
 const COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308', '#a855f7', '#f97316', '#14b8a6'];
 
@@ -56,6 +56,7 @@ export function Sidebar({ filter, setFilter, view, setView, onClose }: Props) {
     <aside className="w-64 shrink-0 border-r border-[var(--line)] bg-[var(--bg)] p-3 flex flex-col gap-5 overflow-y-auto h-full">
       <nav className="flex flex-col gap-1">
         <button className={nav(view === 'notes')} onClick={() => go('notes')}>📚 Notizen & PDFs</button>
+        <button className={nav(view === 'marks')} onClick={() => go('marks')}>🔖 Markierungen</button>
         <button className={nav(view === 'report')} onClick={() => go('report')}>📝 Berichtsheft</button>
       </nav>
 
