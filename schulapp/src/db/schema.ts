@@ -44,13 +44,21 @@ export interface Page extends Syncable {
   images?: ImageItem[];
   /** PDF: Nummer der Originalseite (1-basiert). 0 = eingefügte Leerseite. Fehlt bei älteren Daten → index+1. */
   srcPage?: number;
+  /** Papier dieser Seite (Notizen und eingefügte Leerseiten); fehlt → Papier des Blatts. */
+  paper?: Paper;
 }
 export interface ImageItem { id: string; blobId: number; x: number; y: number; w: number; h: number }
 export interface Stroke {
   id: string; tool: 'pen' | 'highlighter'; color: string; size: number;
   points: [x: number, y: number, pressure: number][];
 }
-export interface TextBox { id: string; x: number; y: number; w: number; text: string; size: number; color: string }
+export type TextFont = 'sans' | 'serif' | 'mono' | 'hand';
+export interface TextBox {
+  id: string; x: number; y: number; w: number; text: string; size: number; color: string;
+  h?: number;            // Mindesthöhe (Box lässt sich größer ziehen)
+  font?: TextFont; lh?: number;   // Schriftart, Zeilenabstand (Faktor, Standard 1,4)
+  bold?: boolean; italic?: boolean;
+}
 export interface Shape { id: string; type: 'line' | 'rect' | 'ellipse' | 'arrow'; x1: number; y1: number; x2: number; y2: number; color: string; size: number }
 
 /** Bidirektionale Links: [[Notiz]], PDF-Seite oder URL. Backlinks = Abfrage über toDocId. */

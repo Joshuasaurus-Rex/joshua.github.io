@@ -6,6 +6,13 @@ import type { Doc, Page, Shape } from '../../db/schema';
 const col = (hex: string) => { const n = parseInt(hex.replace('#', ''), 16); return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
 const svgPath = (pts: number[][]) => pts.length ? 'M' + pts.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z' : '';
 
+const FONT_MAP: Record<string, StandardFonts> = {
+  sans: StandardFonts.Helvetica, sansB: StandardFonts.HelveticaBold, sansI: StandardFonts.HelveticaOblique, sansBI: StandardFonts.HelveticaBoldOblique,
+  serif: StandardFonts.TimesRoman, serifB: StandardFonts.TimesRomanBold, serifI: StandardFonts.TimesRomanItalic, serifBI: StandardFonts.TimesRomanBoldItalic,
+  mono: StandardFonts.Courier, monoB: StandardFonts.CourierBold, monoI: StandardFonts.CourierOblique, monoBI: StandardFonts.CourierBoldOblique,
+  hand: StandardFonts.HelveticaOblique, handB: StandardFonts.HelveticaBoldOblique, handI: StandardFonts.HelveticaOblique, handBI: StandardFonts.HelveticaBoldOblique,
+};
+
 /** Erzeugt ein PDF (Original + handschriftliche Notizen als Vektoren; bei Notizen eine A4-Seite je Seite). */
 export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
   let out: PDFDocument;
@@ -18,7 +25,7 @@ export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
       if (n > 0) out.addPage((await out.copyPages(src, [n - 1]))[0]); else out.addPage([(p.w ?? 1240) / 2, (p.h ?? 1754) / 2]);
     }
   } else { out = await PDFDocument.create(); for (let i = 0; i < pages.length; i++) out.addPage([595.28, 841.89]); }
-  const font = await out.embedFont(StandardFonts.Helvetica);
+  const fonts: Record<string, Awaited<ReturnType<PDFDocument['embedFont']>>> = {};
 
   for (let i = 0; i < pages.length; i++) {
     const p = pages[i], page = out.getPage(i), { width: W, height: H } = page.getSize();
@@ -38,8 +45,10 @@ export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
     }
     for (const s of p.shapes as Shape[]) drawShape(page, s, X, Y, k);
     for (const t of p.textBoxes) {
-      const safe = t.text.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?'); // Helvetica = WinAnsi
-      page.drawText(safe, { x: X(t.x), y: Y(t.y) - t.size * k, size: t.size * k, font, color: col(t.color), maxWidth: t.w * k, lineHeight: t.size * k * 1.4 });
+      const safe = t.text.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?'); // Standardschriften = WinAnsi
+      const fk = `${t.font ?? 'sans'}${t.bold ? 'B' : ''}${t.italic ? 'I' : ''}`;
+      if (!fonts[fk]) fonts[fk] = await out.embedFont(FONT_MAP[fk] ?? StandardFonts.Helvetica);
+      page.drawText(safe, { x: X(t.x), y: Y(t.y) - t.size * k, size: t.size * k, font: fonts[fk], color: col(t.color), maxWidth: t.w * k, lineHeight: t.size * k * (t.lh ?? 1.4) });
     }
   }
   const bytes = await out.save();
