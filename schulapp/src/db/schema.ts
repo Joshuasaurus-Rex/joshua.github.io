@@ -46,7 +46,11 @@ export interface Page extends Syncable {
   srcPage?: number;
   /** Papier dieser Seite (Notizen und eingefügte Leerseiten); fehlt → Papier des Blatts. */
   paper?: Paper;
+  /** Markierungen (zum späteren Abfragen/Exportieren). */
+  marks?: Mark[];
 }
+/** Markierter Bereich auf einer Seite (Seiten-Koordinaten) mit Beschriftung. */
+export interface Mark { id: string; x: number; y: number; w: number; h: number; label: string; note?: string; at: number }
 export interface ImageItem { id: string; blobId: number; x: number; y: number; w: number; h: number }
 export interface Stroke {
   id: string; tool: 'pen' | 'highlighter'; color: string; size: number;
@@ -80,4 +84,4 @@ export interface Report extends Syncable {
 }
 
 /** Inhalt einer Seite (Undo/Redo arbeitet auf diesen Snapshots). */
-export type PageContent = Pick<Page, 'strokes' | 'shapes' | 'textBoxes' | 'images'>;
+export type PageContent = Pick<Page, 'strokes' | 'shapes' | 'textBoxes' | 'images' | 'marks'>;

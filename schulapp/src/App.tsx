@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, requestPersistence } from './db/db';
 import type { Paper } from './db/schema';
+import { MarksView } from './features/marks/MarksView';
 import { Sidebar, type Filter, type View } from './components/Sidebar';
 import { Menu, MenuItem } from './components/Menu';
 import { Editor } from './features/notes/Editor';
@@ -120,7 +121,7 @@ export default function App() {
           <div className="fixed lg:static top-14 bottom-0 left-0 z-30 lg:z-auto"><Sidebar filter={filter} setFilter={setFilter} view={view} setView={setView} onClose={() => setOpen(false)} /></div>
         </>}
 
-        {view === 'report' ? <ReportView /> : <>
+        {view === 'report' ? <ReportView /> : view === 'marks' ? <MarksView subjectId={filter.subjectId} onOpen={openDoc} /> : <>
           <div className={`${focus ? '!hidden ' : ''}${docId && 'hidden md:flex'} w-full md:w-64 xl:w-72 shrink-0 border-r border-[var(--line)] flex-col min-h-0 flex`}>
             <div className="px-4 py-2.5 text-sm font-semibold flex items-center gap-1" style={{ background: activeSubject?.color ?? 'var(--surface)', color: activeSubject ? '#000' : 'var(--muted)' }}>
               <span className="flex-1 min-w-0 truncate">{[activeSubject && `Hefter · ${activeSubject.name}`, filter.folderId && `📁 ${folderPath(folders, filter.folderId)}`].filter(Boolean).join('  ·  ') || 'Alle Blätter'} <span className="font-normal opacity-70">({docs.length})</span></span>

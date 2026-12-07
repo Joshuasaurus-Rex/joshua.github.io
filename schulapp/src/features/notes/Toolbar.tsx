@@ -7,11 +7,12 @@ const ICON: Record<string, string> = {
   select: 'M5 3l14 7-6 2-2 6z', pen: 'M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19zM14 7l3 3',
   highlighter: 'M9 18l-5 2 2-5 9-9 3 3zM13 7l3 3M4 21h16', eraser: 'M8 20h12M5 15l9-9a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3l-7 7H8l-3-3a1.5 1.5 0 0 1 0-1z',
   text: 'M5 6V4h14v2M12 4v16M9 20h6', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  mark: 'M6 3h12v18l-6-4-6 4zM9 8h6',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 9h.01', hand: 'M7 11V6a1.5 1.5 0 0 1 3 0v4M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V12M16 12V9a1.5 1.5 0 0 1 3 0v4a8 8 0 0 1-8 8c-3 0-4-1-6-4l-1.5-3a1.5 1.5 0 0 1 2.5-1.5L7 14',
   stylus: 'M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z', line: 'M5 19 19 5', arrow: 'M5 19 19 5M9 5h10v10', rect: 'M4 6h16v12H4z', ellipse: 'M12 5c5 0 9 3 9 7s-4 7-9 7-9-3-9-7 4-7 9-7z',
 };
 const ic = (k: string) => <I d={ICON[k]} />;
-const MAIN: [Tool, string, string][] = [['pen', 'pen', 'Stift (P)'], ['highlighter', 'highlighter', 'Textmarker (H)'], ['eraser', 'eraser', 'Radierer (E)'], ['text', 'text', 'Textfeld (T)'], ['select', 'select', 'Auswahl: Bilder bewegen, Links öffnen (V)'], ['link', 'link', 'Link setzen: Bereich aufziehen (K)']];
+const MAIN: [Tool, string, string][] = [['pen', 'pen', 'Stift (P)'], ['highlighter', 'highlighter', 'Textmarker (H)'], ['eraser', 'eraser', 'Radierer (E)'], ['text', 'text', 'Textfeld (T)'], ['select', 'select', 'Auswahl: Bilder bewegen, Links öffnen (V)'], ['link', 'link', 'Link setzen: Bereich aufziehen (K)'], ['mark', 'mark', 'Markieren: Bereich aufziehen und beschriften – später abfragen/exportieren (M)']];
 const SHAPES: [Tool, string][] = [['line', 'Linie (L)'], ['arrow', 'Pfeil (A)'], ['rect', 'Rechteck (R)'], ['ellipse', 'Ellipse (O)']];
 export const COLORS = ['#111111', '#1d4ed8', '#dc2626', '#16a34a', '#ea8f00', '#7c3aed', '#0891b2', '#db2777'];
 

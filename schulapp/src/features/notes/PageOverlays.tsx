@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ImageItem, Link, PageContent } from '../../db/schema';
+import type { ImageItem, Link, Mark, PageContent } from '../../db/schema';
 import { useBlobUrl } from '../../lib/images';
 
 /** Pointer-Drag mit Zoom-Korrektur (Bewegung in Seiten-Einheiten). */
@@ -24,23 +24,29 @@ interface SelProps {
   content: PageContent; links: Link[]; z: number; tool: string; live: Live; setLive: (l: Live) => void;
   onChange: (fn: (c: PageContent) => PageContent) => void;
   onOpenLink: (l: Link) => void; onDeleteLink: (id: number) => void; onNewLink: (rect: [number, number, number, number]) => void;
+  onNewMark: (rect: [number, number, number, number]) => void; onEditMark: (m: Mark) => void;
 }
 
 /** Auswahl-Modus: Bilder verschieben/skalieren/löschen, Links anklicken. Link-Modus: Rechteck aufziehen. */
-export function SelectLayer({ content, links, z, tool, live, setLive, onChange, onOpenLink, onDeleteLink, onNewLink }: SelProps) {
+export function SelectLayer({ content, links, z, tool, live, setLive, onChange, onOpenLink, onDeleteLink, onNewLink, onNewMark, onEditMark }: SelProps) {
   const [sel, setSel] = useState<string | null>(null);
   const [draw, setDraw] = useState<[number, number, number, number] | null>(null);
   const select = tool === 'select';
 
   const startRect = (e: React.PointerEvent) => {
-    if (tool !== 'link') return;
+    if (tool !== 'link' && tool !== 'mark') return;
     const box = e.currentTarget.getBoundingClientRect(), ox = (e.clientX - box.left) / z, oy = (e.clientY - box.top) / z;
     startDrag(e, z, (dx, dy) => setDraw([Math.min(ox, ox + dx), Math.min(oy, oy + dy), Math.abs(dx), Math.abs(dy)]),
-      (dx, dy) => { setDraw(null); if (Math.abs(dx) > 20 && Math.abs(dy) > 20) onNewLink([Math.min(ox, ox + dx), Math.min(oy, oy + dy), Math.abs(dx), Math.abs(dy)]); });
+      (dx, dy) => { setDraw(null); if (Math.abs(dx) > 20 && Math.abs(dy) > 20) (tool === 'mark' ? onNewMark : onNewLink)([Math.min(ox, ox + dx), Math.min(oy, oy + dy), Math.abs(dx), Math.abs(dy)]); });
   };
 
   return (
-    <div className="absolute inset-0" style={{ pointerEvents: tool === 'link' ? 'auto' : 'none', cursor: tool === 'link' ? 'crosshair' : undefined }} onPointerDown={startRect}>
+    <div className="absolute inset-0" style={{ pointerEvents: tool === 'link' || tool === 'mark' ? 'auto' : 'none', cursor: tool === 'link' || tool === 'mark' ? 'crosshair' : undefined }} onPointerDown={startRect}>
+      {(content.marks ?? []).map(m => (
+        <div key={m.id} className="absolute" style={{ left: m.x, top: m.y, width: m.w, height: m.h, background: 'rgba(250,204,21,.18)', border: '3px solid rgba(234,179,8,.85)', borderRadius: 8, pointerEvents: select || tool === 'mark' ? 'auto' : 'none', cursor: 'pointer' }}
+          onPointerDown={e => e.stopPropagation()} onClick={() => onEditMark(m)} title={m.label || 'Markierung bearbeiten'}>
+          <span className="absolute -top-3 left-2 max-w-[90%] truncate rounded-md bg-yellow-400 text-black px-2 text-[22px] leading-8 font-medium">🔖 {m.label || '…'}</span>
+        </div>))}
       {links.map(l => (
         <div key={l.id} className="absolute" style={{ left: l.rect[0], top: l.rect[1], width: l.rect[2], height: l.rect[3], background: 'rgba(59,130,246,.13)', borderBottom: '3px solid rgba(59,130,246,.8)', borderRadius: 4,
           pointerEvents: select ? 'auto' : 'none', cursor: select ? 'pointer' : undefined }}
