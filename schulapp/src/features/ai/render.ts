@@ -1,7 +1,7 @@
 import { fontCss } from '../../lib/text';
 import { db } from '../../db/db';
 import type { Doc, Page, PageContent } from '../../db/schema';
-import { drawShape, outline } from '../../components/InkCanvas';
+import { drawShape, outline, inkOrder, HL_ALPHA } from '../../components/InkCanvas';
 import { loadPdf } from '../pdf/pdfjs';
 
 const wrapText = (g: CanvasRenderingContext2D, text: string, maxW: number): string[] => {
@@ -44,9 +44,9 @@ export async function renderPageCanvas(doc: Doc, page: Page, c: PageContent, wid
     const rec = await db.blobs.get(im.blobId); if (!rec) continue;
     try { const bmp = await createImageBitmap(rec.data); g.drawImage(bmp, im.x, im.y, im.w, im.h); bmp.close(); } catch { /* Bild überspringen */ }
   }
-  for (const s of c.strokes) {
+  for (const s of inkOrder(c.strokes)) {
     const p = outline(s); if (!p) continue;
-    g.globalAlpha = s.tool === 'highlighter' ? 0.35 : 1; g.fillStyle = s.color; g.fill(p);
+    g.globalAlpha = s.tool === 'highlighter' ? HL_ALPHA : 1; g.fillStyle = s.color; g.fill(p);
   }
   g.globalAlpha = 1;
   for (const s of c.shapes) drawShape(g, s);

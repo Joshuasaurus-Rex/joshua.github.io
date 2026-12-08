@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { getStroke } from 'perfect-freehand';
+import { strokeOpts, inkOrder, HL_ALPHA } from '../../components/InkCanvas';
 import { db } from '../../db/db';
 import type { Doc, Page, Shape } from '../../db/schema';
 
@@ -39,9 +40,9 @@ export async function exportDoc(doc: Doc, pages: Page[]): Promise<Blob> {
       const img = rec.mime === 'image/png' ? await out.embedPng(bytes) : await out.embedJpg(bytes);
       page.drawImage(img, { x: X(im.x), y: Y(im.y + im.h), width: im.w * k, height: im.h * (H / lh) });
     }
-    for (const s of p.strokes) {
-      const o = getStroke(s.points, { size: s.size, thinning: 0.6, smoothing: 0.55, streamline: 0.4, simulatePressure: false });
-      page.drawSvgPath(svgPath(o), { x: 0, y: H, scale: k, color: col(s.color), opacity: s.tool === 'highlighter' ? 0.35 : 1, borderWidth: 0 });
+    for (const s of inkOrder(p.strokes)) {
+      const o = getStroke(s.points, strokeOpts(s));
+      page.drawSvgPath(svgPath(o), { x: 0, y: H, scale: k, color: col(s.color), opacity: s.tool === 'highlighter' ? HL_ALPHA : 1, borderWidth: 0 });
     }
     for (const s of p.shapes as Shape[]) drawShape(page, s, X, Y, k);
     for (const t of p.textBoxes) {

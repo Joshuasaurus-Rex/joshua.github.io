@@ -38,9 +38,16 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
 
   const hefter = useSettings(s => s.hefter);
   const [tool, setTool] = useState<Tool>('pen');
-  const [color, setColor] = useState('#111111');
-  const [size, setSizeRaw] = useState(() => Number(localStorage.getItem('ink.size')) || 5);
-  const setSize = (n: number) => { localStorage.setItem('ink.size', String(n)); setSizeRaw(n); };
+  const [penColor, setPenColor] = useState('#111111');
+  const [mColor, setMColorRaw] = useState(() => localStorage.getItem('marker.color') || '#facc15');
+  const [mSize, setMSizeRaw] = useState(() => Number(localStorage.getItem('marker.size')) || 28);
+  const setMColor = (c: string) => { localStorage.setItem('marker.color', c); setMColorRaw(c); };
+  const setMSize = (n: number) => { localStorage.setItem('marker.size', String(n)); setMSizeRaw(n); };
+  const hl = tool === 'highlighter';
+  const color = hl ? mColor : penColor, setColor = hl ? setMColor : setPenColor;
+  const [penSizeRaw, setSizeRaw] = useState(() => Number(localStorage.getItem('ink.size')) || 5);
+  const setPenSize = (n: number) => { localStorage.setItem('ink.size', String(n)); setSizeRaw(n); };
+  const size = hl ? mSize : penSizeRaw, setSize = hl ? setMSize : setPenSize;
   const [penOnly, setPenOnly] = useState(true);
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(0.6);
@@ -265,7 +272,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   const patch = (d: Partial<NonNullable<typeof doc>>) => db.docs.update(docId, { ...d, updatedAt: Date.now() });
 
   const addText = (p: Page, x: number, y: number) => {
-    const id = crypto.randomUUID(), d = loadTextDef(color); setFocusBox(id); setActiveBox({ pageId: p.id!, id });
+    const id = crypto.randomUUID(), d = loadTextDef(penColor); setFocusBox(id); setActiveBox({ pageId: p.id!, id });
     change(p, c => ({ ...c, textBoxes: [...c.textBoxes, { id, x, y, w: 520, text: '', size: d.size, color: d.color, font: d.font, lh: d.lh, bold: d.bold, italic: d.italic }] }));
   };
   const editText = (p: Page, id: string, text: string) => {
