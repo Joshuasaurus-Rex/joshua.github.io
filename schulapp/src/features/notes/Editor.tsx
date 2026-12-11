@@ -50,8 +50,11 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   const size = hl ? mSize : penSizeRaw, setSize = hl ? setMSize : setPenSize;
   const [penOnly, setPenOnly] = useState(true);
   // Hand: 0 = gesperrt, 1 = ein Finger scrollt, 2 = erst zwei Finger scrollen/zoomen (Standard, Handballen bleibt wirkungslos)
-  const [fingers, setFingersRaw] = useState<0 | 1 | 2>(() => (Number(localStorage.getItem('fingers') ?? 2) as 0 | 1 | 2));
-  const setFingers = (n: 0 | 1 | 2) => { localStorage.setItem('fingers', String(n)); setFingersRaw(n); };
+  const [fingers, setFingersRaw] = useState<0 | 1 | 2>(() => (Number(localStorage.getItem('fingersMode') ?? 1) as 0 | 1 | 2));
+  const setFingers = (n: 0 | 1 | 2) => { localStorage.setItem('fingersMode', String(n)); setFingersRaw(n); };
+  const [locked, setLockedRaw] = useState(() => localStorage.getItem('sheetLock') === '1');
+  const setLocked = (b: boolean) => { localStorage.setItem('sheetLock', b ? '1' : '0'); setLockedRaw(b); };
+  const lockedRef = useRef(locked); lockedRef.current = locked;
   const fingersRef = useRef(fingers); fingersRef.current = fingers;
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(0.6);
@@ -110,7 +113,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); for (const id of pts.keys()) bad.add(id); pts.clear(); stop(); return; }
       if (e.pointerType !== 'touch') return;
-      if (fingersRef.current === 0) return;
+      if (fingersRef.current === 0 || lockedRef.current) return;
       if (rej() || palm(e) || pts.size >= 2) { bad.add(e.pointerId); for (const id of pts.keys()) if (palm(e)) bad.add(id); if (palm(e)) pts.clear(); return; }
       stop();
       if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label,[data-nopan]')) return;
@@ -341,13 +344,13 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
         <button className="touch-target px-3 rounded-full border border-[var(--line)] hover:bg-[var(--surface)] shrink-0" onClick={() => { setAiAuto(!!getAi().key); setAiPage(visiblePage() ?? null); }} title="Direkt prüfen (einzelne Bilder, Ergebnis erscheint hier) – gute Lesbarkeit auch bei mehreren Seiten. Dort auch: Modus, Aufgabenart, Seiten wählen">Prüfen</button>
         <button className="touch-target px-3 rounded-full border border-[var(--line)] hover:bg-[var(--surface)] disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : 'PDF'}</button>
       </div>
-      <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, fingers, setFingers, undo, redo, zoom: z, setZoom }}
+      <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, fingers, setFingers, locked, setLocked, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} onImage={addImage} />
       {activeTb && activePg && (tool === 'text' || tool === 'select') && <TextBar box={activeTb}
         onPatch={pt => { patchBox(activePg, activeTb.id, pt); const { size, color: col, font, lh, bold, italic } = { ...activeTb, ...pt }; saveTextDef({ size, color: col, font, lh, bold, italic }); }}
         onDelete={() => { change(activePg, c => ({ ...c, textBoxes: c.textBoxes.filter(t => t.id !== activeTb.id) })); setActiveBox(null); }}
         onDone={() => { (document.activeElement as HTMLElement | null)?.blur?.(); setActiveBox(null); }} />}
-      <div ref={scroller} style={penOnly ? { touchAction: 'none' } : undefined} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
+      <div ref={scroller} style={penOnly || locked ? { touchAction: 'none' } : undefined} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
         {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH, c = cur(p), src = p.srcPage ?? p.index + 1, pageLinks = links.filter(l => l.fromPage === p.index); return (
           <div key={p.id} id={`pg-${p.index}`} className="relative mx-auto mb-6" style={{ width: pw * z, height: ph * z }} onPointerDownCapture={() => (activePage.current = p.index)}>
             <div className="absolute inset-0 origin-top-left shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})`, background: isPdf ? '#fff' : '#fffdf7' }}>

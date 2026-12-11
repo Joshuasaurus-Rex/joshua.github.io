@@ -19,7 +19,7 @@ export const COLORS = ['#111111', '#1d4ed8', '#dc2626', '#16a34a', '#ea8f00', '#
 
 interface Props {
   tool: Tool; setTool: (t: Tool) => void; color: string; setColor: (c: string) => void; size: number; setSize: (s: number) => void;
-  penOnly: boolean; setPenOnly: (b: boolean) => void; fingers: 0 | 1 | 2; setFingers: (n: 0 | 1 | 2) => void; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean;
+  penOnly: boolean; setPenOnly: (b: boolean) => void; locked: boolean; setLocked: (b: boolean) => void; fingers: 0 | 1 | 2; setFingers: (n: 0 | 1 | 2) => void; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean;
   zoom: number; setZoom: (z: number | null) => void; onImage: (f: File) => void;
 }
 const btn = (on = false) => `touch-target w-11 grid place-items-center rounded-full hover:bg-[var(--surface)] disabled:opacity-30 ${on ? 'bg-[var(--accent)] text-black hover:bg-[var(--accent)]' : 'text-[var(--fg)]'}`;
@@ -46,7 +46,8 @@ export function Toolbar(p: Props) {
       </Menu>
       <input type="range" min={p.tool === 'highlighter' ? 10 : 1} max={p.tool === 'highlighter' ? 70 : 30} step={1} value={p.size} onChange={e => p.setSize(Number(e.target.value))} title={`Strichstärke ${p.size}`} className="w-28 h-10 mx-1 accent-[var(--accent)] shrink-0" />
       <span className="flex-1 min-w-2" />
-      <button className={btn()} onClick={() => p.setFingers(p.fingers === 2 ? 1 : p.fingers === 1 ? 0 : 2)} title={['Hand gesperrt: Finger bewegen nichts', 'Ein Finger scrollt das Blatt', 'Zwei Finger scrollen/zoomen, ein Finger oder Handballen tut nichts'][p.fingers] + ' (tippen = umschalten)'}><b className="text-sm">{['✋0', '☝1', '✌2'][p.fingers]}</b></button>
+      <button className={btn(p.locked)} onClick={() => p.setLocked(!p.locked)} title={p.locked ? 'Blatt fixiert: Finger bewegen nichts (tippen = lösen)' : 'Blatt fixieren (Finger bewegen es nicht mehr)'}><b className="text-base">{p.locked ? '🔒' : '🔓'}</b></button>
+      <button className={btn()} onClick={() => p.setFingers(p.fingers === 2 ? 1 : 2)} title={['Hand gesperrt: Finger bewegen nichts', 'Ein Finger scrollt das Blatt', 'Zwei Finger scrollen/zoomen, ein Finger oder Handballen tut nichts'][p.fingers] + ' (tippen = umschalten)'}><b className="text-sm">{['✋0', '☝1', '✌2'][p.fingers]}</b></button>
       <button className={btn()} onClick={() => p.setPenOnly(!p.penOnly)} title={p.penOnly ? 'Nur der Stift zeichnet, Finger bewegt das Blatt (tippen = Finger zeichnet auch)' : 'Finger zeichnet auch (tippen = nur Stift)'}>{p.penOnly ? ic('stylus') : ic('hand')}</button>
       <Sep />
       <button className={btn()} onClick={() => p.setZoom(p.zoom - 0.1)} title="Verkleinern">−</button>
