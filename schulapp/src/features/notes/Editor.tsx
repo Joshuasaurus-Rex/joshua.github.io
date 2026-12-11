@@ -49,6 +49,10 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   const setPenSize = (n: number) => { localStorage.setItem('ink.size', String(n)); setSizeRaw(n); };
   const size = hl ? mSize : penSizeRaw, setSize = hl ? setMSize : setPenSize;
   const [penOnly, setPenOnly] = useState(true);
+  // Hand: 0 = gesperrt, 1 = ein Finger scrollt, 2 = erst zwei Finger scrollen/zoomen (Standard, Handballen bleibt wirkungslos)
+  const [fingers, setFingersRaw] = useState<0 | 1 | 2>(() => (Number(localStorage.getItem('fingers') ?? 2) as 0 | 1 | 2));
+  const setFingers = (n: 0 | 1 | 2) => { localStorage.setItem('fingers', String(n)); setFingersRaw(n); };
+  const fingersRef = useRef(fingers); fingersRef.current = fingers;
   const [zoom, setZoom] = useState<number | null>(null);
   const [fit, setFit] = useState(0.6);
   const [focusBox, setFocusBox] = useState<string | null>(null);
@@ -94,6 +98,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   useEffect(() => {
     const el = scroller.current; if (!el || !penOnly) return;
     const pts = new Map<number, { x: number; y: number }>(); let penDown = false, lastPen = 0;
+    let d0 = 0, pinching = false;
     let raf = 0, sx = 0, sy = 0, lock: 'x' | 'y' | null = null, moved = false, vx = 0, vy = 0;
     let hist: { t: number; x: number; y: number }[] = [];
     const rej = () => penDown || Date.now() - lastPen < 1200;   // Stift über dem Display (Hover) oder gerade benutzt → Hand ignorieren
@@ -105,6 +110,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
     const down = (e: PointerEvent) => {
       if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); for (const id of pts.keys()) bad.add(id); pts.clear(); stop(); return; }
       if (e.pointerType !== 'touch') return;
+      if (fingersRef.current === 0) return;
       if (rej() || palm(e) || pts.size >= 2) { bad.add(e.pointerId); for (const id of pts.keys()) if (palm(e)) bad.add(id); if (palm(e)) pts.clear(); return; }
       stop();
       if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label,[data-nopan]')) return;
@@ -115,6 +121,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
       const o = pts.get(e.pointerId); if (!o || bad.has(e.pointerId)) return;
       if (rej() || palm(e)) { bad.add(e.pointerId); pts.clear(); return; }
       if (pts.size === 1) {
+        if (fingersRef.current === 2) return;   // ein Finger / Handballen tut nichts
         // Schwelle + Achsensperre: verhindert Wackeln durch kleine Fingerbewegungen
         if (!moved) { const ax = Math.abs(e.clientX - sx), ay = Math.abs(e.clientY - sy); if (Math.max(ax, ay) < 14) return; moved = true; lock = ax > ay * 1.6 ? 'x' : ay > ax * 1.6 ? 'y' : null; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); hist = [{ t: performance.now(), x: e.clientX, y: e.clientY }]; return; }
         const dx = lock === 'y' ? 0 : e.clientX - o.x, dy = lock === 'x' ? 0 : e.clientY - o.y, now = performance.now();
@@ -122,7 +129,8 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
         pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return;
       }
       const before = info(); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); const after = info();
-      const r = el.getBoundingClientRect(), ratio = Math.abs(after.d / before.d - 1) < 0.01 ? 1 : after.d / before.d, nz = Math.max(0.25, Math.min(3, zRef.current * ratio));
+      if (!pinching) { if (!d0) d0 = before.d; if (Math.abs(after.d / d0 - 1) > 0.1) pinching = true; }   // Totzone: erst echtes Spreizen zoomt
+      const r = el.getBoundingClientRect(), ratio = !pinching || Math.abs(after.d / before.d - 1) < 0.01 ? 1 : after.d / before.d, nz = Math.max(0.25, Math.min(3, zRef.current * ratio));
       el.scrollLeft -= after.cx - before.cx; el.scrollTop -= after.cy - before.cy;
       if (nz === zRef.current) return;
       anchor.current = { cx: after.cx - r.left, cy: after.cy - r.top, px: (el.scrollLeft + after.cx - r.left) / zRef.current, py: (el.scrollTop + after.cy - r.top) / zRef.current };
@@ -130,7 +138,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
     };
     const up = (e: PointerEvent) => {
       if (e.pointerType === 'pen') { penDown = false; lastPen = Date.now(); }
-      bad.delete(e.pointerId);
+      bad.delete(e.pointerId); if (pts.size <= 2) { d0 = 0; pinching = false; }
       const had = pts.size === 1 && pts.has(e.pointerId); pts.delete(e.pointerId);
       if (had && moved && hist.length > 1 && performance.now() - hist[hist.length - 1].t < 60) {
         const a = hist[0], b = hist[hist.length - 1], dt = Math.max(16, b.t - a.t), cap = (v: number) => Math.max(-22, Math.min(22, v));   // px pro Frame, begrenzt: kein „50 Seiten weiter“
@@ -333,7 +341,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
         <button className="touch-target px-3 rounded-full border border-[var(--line)] hover:bg-[var(--surface)] shrink-0" onClick={() => { setAiAuto(!!getAi().key); setAiPage(visiblePage() ?? null); }} title="Direkt prüfen (einzelne Bilder, Ergebnis erscheint hier) – gute Lesbarkeit auch bei mehreren Seiten. Dort auch: Modus, Aufgabenart, Seiten wählen">Prüfen</button>
         <button className="touch-target px-3 rounded-full border border-[var(--line)] hover:bg-[var(--surface)] disabled:opacity-50 shrink-0" disabled={exporting} onClick={doExport} title="Als PDF mit Notizen exportieren">{exporting ? '…' : 'PDF'}</button>
       </div>
-      <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, undo, redo, zoom: z, setZoom }}
+      <Toolbar {...{ tool, setTool, color, setColor, size, setSize, penOnly, setPenOnly, fingers, setFingers, undo, redo, zoom: z, setZoom }}
         canUndo={past.current.length > 0} canRedo={future.current.length > 0} onImage={addImage} />
       {activeTb && activePg && (tool === 'text' || tool === 'select') && <TextBar box={activeTb}
         onPatch={pt => { patchBox(activePg, activeTb.id, pt); const { size, color: col, font, lh, bold, italic } = { ...activeTb, ...pt }; saveTextDef({ size, color: col, font, lh, bold, italic }); }}
