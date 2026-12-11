@@ -96,24 +96,27 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
     const pts = new Map<number, { x: number; y: number }>(); let penDown = false, lastPen = 0;
     let raf = 0, sx = 0, sy = 0, lock: 'x' | 'y' | null = null, moved = false, vx = 0, vy = 0;
     let hist: { t: number; x: number; y: number }[] = [];
-    const rej = () => penDown || Date.now() - lastPen < 600;
+    const rej = () => penDown || Date.now() - lastPen < 1200;   // Stift über dem Display (Hover) oder gerade benutzt → Hand ignorieren
+    const palm = (e: PointerEvent) => Math.max(e.width || 0, e.height || 0) > 60;   // große Auflagefläche = Handballen
+    const bad = new Set<number>();                                                   // als Hand erkannte Berührungen: bis zum Loslassen gesperrt
     const stop = () => cancelAnimationFrame(raf);
     const info = () => { const a = [...pts.values()]; return { cx: (a[0].x + a[1].x) / 2, cy: (a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 }; };
     const fling = () => { vx *= 0.92; vy *= 0.92; el.scrollLeft -= vx; el.scrollTop -= vy; if (Math.abs(vx) + Math.abs(vy) > 0.5) raf = requestAnimationFrame(fling); };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); pts.clear(); stop(); return; }
-      if (e.pointerType !== 'touch' || rej()) return;
+      if (e.pointerType === 'pen') { penDown = true; lastPen = Date.now(); for (const id of pts.keys()) bad.add(id); pts.clear(); stop(); return; }
+      if (e.pointerType !== 'touch') return;
+      if (rej() || palm(e) || pts.size >= 2) { bad.add(e.pointerId); for (const id of pts.keys()) if (palm(e)) bad.add(id); if (palm(e)) pts.clear(); return; }
       stop();
       if ((e.target as HTMLElement).closest('input,textarea,select,button,a,label,[data-nopan]')) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); sx = e.clientX; sy = e.clientY; lock = null; moved = false; vx = vy = 0; hist = [];
     };
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'pen') { lastPen = Date.now(); return; }
-      const o = pts.get(e.pointerId); if (!o) return;
-      if (rej()) { pts.delete(e.pointerId); return; }
+      const o = pts.get(e.pointerId); if (!o || bad.has(e.pointerId)) return;
+      if (rej() || palm(e)) { bad.add(e.pointerId); pts.clear(); return; }
       if (pts.size === 1) {
         // Schwelle + Achsensperre: verhindert Wackeln durch kleine Fingerbewegungen
-        if (!moved) { const ax = Math.abs(e.clientX - sx), ay = Math.abs(e.clientY - sy); if (Math.max(ax, ay) < 8) return; moved = true; lock = ax > ay * 1.6 ? 'x' : ay > ax * 1.6 ? 'y' : null; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); hist = [{ t: performance.now(), x: e.clientX, y: e.clientY }]; return; }
+        if (!moved) { const ax = Math.abs(e.clientX - sx), ay = Math.abs(e.clientY - sy); if (Math.max(ax, ay) < 14) return; moved = true; lock = ax > ay * 1.6 ? 'x' : ay > ax * 1.6 ? 'y' : null; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); hist = [{ t: performance.now(), x: e.clientX, y: e.clientY }]; return; }
         const dx = lock === 'y' ? 0 : e.clientX - o.x, dy = lock === 'x' ? 0 : e.clientY - o.y, now = performance.now();
         el.scrollLeft -= dx; el.scrollTop -= dy; hist.push({ t: now, x: e.clientX, y: e.clientY }); while (hist.length > 2 && now - hist[0].t > 100) hist.shift();
         pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); return;
@@ -127,6 +130,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
     };
     const up = (e: PointerEvent) => {
       if (e.pointerType === 'pen') { penDown = false; lastPen = Date.now(); }
+      bad.delete(e.pointerId);
       const had = pts.size === 1 && pts.has(e.pointerId); pts.delete(e.pointerId);
       if (had && moved && hist.length > 1 && performance.now() - hist[hist.length - 1].t < 60) {
         const a = hist[0], b = hist[hist.length - 1], dt = Math.max(16, b.t - a.t), cap = (v: number) => Math.max(-22, Math.min(22, v));   // px pro Frame, begrenzt: kein „50 Seiten weiter“
