@@ -84,15 +84,15 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
   // Seitenbreite anpassen
   useEffect(() => {
     const el = scroller.current; if (!el) return;
-    const ro = new ResizeObserver(() => setFit(Math.max(0.25, Math.min(1.2, (el.clientWidth - 32) / LW))));
+    const ro = new ResizeObserver(() => setFit(Math.max(0.25, Math.min(1.6, (el.clientWidth - 56) / LW))));
     ro.observe(el); return () => ro.disconnect();
-  }, []);
+  }, [!!doc]);
   // Strg+Mausrad / Pinch = Zoom (Desktop)
   useEffect(() => {
     const el = scroller.current; if (!el) return;
     const h = (e: WheelEvent) => { if (!e.ctrlKey) return; e.preventDefault(); setZoom(v => Math.max(0.25, Math.min(3, (v ?? fit) * (e.deltaY < 0 ? 1.08 : 0.92)))); };
     el.addEventListener('wheel', h, { passive: false }); return () => el.removeEventListener('wheel', h);
-  }, [fit]);
+  }, [fit, !!doc]);
 
   // Stift schreibt, Finger bewegt das Blatt (1 Finger = scrollen, 2 Finger = zoomen). Handballen wird ignoriert.
   const zRef = useRef(z); zRef.current = z;
@@ -350,7 +350,7 @@ export function Editor({ docId, onClose, onOpenDoc, targetPage, focus, onFocus }
         onPatch={pt => { patchBox(activePg, activeTb.id, pt); const { size, color: col, font, lh, bold, italic } = { ...activeTb, ...pt }; saveTextDef({ size, color: col, font, lh, bold, italic }); }}
         onDelete={() => { change(activePg, c => ({ ...c, textBoxes: c.textBoxes.filter(t => t.id !== activeTb.id) })); setActiveBox(null); }}
         onDone={() => { (document.activeElement as HTMLElement | null)?.blur?.(); setActiveBox(null); }} />}
-      <div ref={scroller} style={penOnly || locked ? { touchAction: 'none' } : undefined} className={`flex-1 overflow-auto bg-[var(--surface)] p-4 ${hefter ? "pl-16" : ""}`}>
+      <div ref={scroller} style={penOnly || locked ? { touchAction: 'none' } : undefined} className={`flex-1 overflow-auto bg-[var(--surface)] px-7 py-3`}>
         {pages.map(p => { const pw = p.w ?? LW, ph = p.h ?? LH, c = cur(p), src = p.srcPage ?? p.index + 1, pageLinks = links.filter(l => l.fromPage === p.index); return (
           <div key={p.id} id={`pg-${p.index}`} className="relative mx-auto mb-6" style={{ width: pw * z, height: ph * z }} onPointerDownCapture={() => (activePage.current = p.index)}>
             <div className="absolute inset-0 origin-top-left shadow-xl" style={{ width: pw, height: ph, transform: `scale(${z})`, background: isPdf ? '#fff' : '#fffdf7' }}>

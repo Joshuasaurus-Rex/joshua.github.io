@@ -8,9 +8,9 @@ export function PageHoles() {
 }
 
 export function BinderSpine({ color }: { color: string }) {
-  return <div className="absolute pointer-events-none" style={{ left: -46, top: 0, bottom: 0, width: 46 }}>
+  return <div className="absolute pointer-events-none" style={{ left: -24, top: 0, bottom: 0, width: 24 }}>
     <div className="absolute inset-0 rounded-l-lg" style={{ background: `linear-gradient(90deg, ${color}, color-mix(in srgb, ${color} 70%, #000) 70%, rgba(0,0,0,.35))`, boxShadow: '-4px 0 14px rgba(0,0,0,.35)' }} />
-    {HOLES.map(t => <div key={t} className="absolute" style={{ top: `${t}%`, left: 6, width: 46 + 1240 * 0.04, height: 16, transform: 'translateY(-50%)',
+    {HOLES.map(t => <div key={t} className="absolute" style={{ top: `${t}%`, left: 4, width: 24 + 1240 * 0.04, height: 16, transform: 'translateY(-50%)',
       borderRadius: 8, background: 'linear-gradient(#f3f4f6, #9ca3af 55%, #6b7280)', boxShadow: '0 3px 5px rgba(0,0,0,.45)' }} />)}
   </div>;
 }
