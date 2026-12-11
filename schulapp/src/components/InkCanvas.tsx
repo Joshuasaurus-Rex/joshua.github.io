@@ -18,8 +18,16 @@ interface Props {
   onTextAt: (x: number, y: number) => void;
 }
 
+// Textmarker: gleichmäßig breit, flache Enden; Stift: druckabhängig
+export const strokeOpts = (s: Pick<Stroke, 'tool' | 'size'>) => s.tool === 'highlighter'
+  ? { size: s.size, thinning: 0, smoothing: 0.5, streamline: 0.5, simulatePressure: false, start: { cap: false }, end: { cap: false } }
+  : { size: s.size, thinning: 0.6, smoothing: 0.55, streamline: 0.4, simulatePressure: false };
+// Textmarker unter die Schrift legen
+export const inkOrder = (a: Stroke[]) => [...a.filter(s => s.tool === 'highlighter'), ...a.filter(s => s.tool !== 'highlighter')];
+export const HL_ALPHA = 0.4;
+
 export const outline = (s: Stroke) => {
-  const o = getStroke(s.points, { size: s.size, thinning: 0.6, smoothing: 0.55, streamline: 0.4, simulatePressure: false });
+  const o = getStroke(s.points, strokeOpts(s));
   if (!o.length) return null;
   const p = new Path2D(); p.moveTo(o[0][0], o[0][1]);
   for (let i = 1; i < o.length; i++) p.lineTo(o[i][0], o[i][1]);
@@ -56,9 +64,9 @@ export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange
     g.setTransform(scale, 0, 0, scale, 0, 0); g.clearRect(0, 0, LW, LH);
     const src = work.current ?? contentRef.current;
     const strokes = liveStroke.current ? [...src.strokes, liveStroke.current] : src.strokes;
-    for (const s of strokes) {
+    for (const s of inkOrder(strokes)) {
       const p = outline(s); if (!p) continue;
-      g.globalAlpha = s.tool === 'highlighter' ? 0.35 : 1; g.fillStyle = s.color; g.fill(p);
+      g.globalAlpha = s.tool === 'highlighter' ? HL_ALPHA : 1; g.fillStyle = s.color; g.fill(p);
     }
     g.globalAlpha = 1;
     for (const s of src.shapes) drawShape(g, s);
@@ -91,7 +99,7 @@ export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange
     if (SHAPE_TOOLS.includes(tool))
       liveShape.current = { id: crypto.randomUUID(), type: tool as Shape['type'], x1: x, y1: y, x2: x, y2: y, color, size };
     else
-      liveStroke.current = { id: crypto.randomUUID(), tool: tool as 'pen' | 'highlighter', color, size: tool === 'highlighter' ? size * 4 : size, points: [[x, y, p]] };
+      liveStroke.current = { id: crypto.randomUUID(), tool: tool as 'pen' | 'highlighter', color, size, points: [[x, y, p]] };
   };
   const move = (e: React.PointerEvent) => {
     if (e.buttons === 0 && e.pointerType !== 'pen') return;
@@ -106,7 +114,16 @@ export function InkCanvas({ content, tool, color, size, penOnly, scale, onChange
     if (work.current) {
       const ids = erased.current; work.current = null;
       if (ids.size) onChange(c => ({ ...c, strokes: c.strokes.filter(s => !ids.has(s.id)), shapes: c.shapes.filter(s => !ids.has(s.id)) })); else schedule();
-    } else if (liveStroke.current) { const s = liveStroke.current; liveStroke.current = null; onChange(c => ({ ...c, strokes: [...c.strokes, s] })); }
+    } else if (liveStroke.current) {
+      const s = liveStroke.current; liveStroke.current = null;
+      if (s.tool === 'highlighter' && s.points.length > 3) {   // fast gerade → exakt waagerecht/gerade ziehen
+        const a = s.points[0], b = s.points[s.points.length - 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const dev = Math.max(...s.points.map(q => Math.abs((b[0] - a[0]) * (a[1] - q[1]) - (a[0] - q[0]) * (b[1] - a[1])) / (L || 1)));
+        if (L > 40 && dev < Math.max(8, L * 0.06)) {
+          const y = Math.abs(b[1] - a[1]) < L * 0.15 ? (a[1] + b[1]) / 2 : null;
+          s.points = [[a[0], y ?? a[1], 0.5], [b[0], y ?? b[1], 0.5]];
+        }
+      } onChange(c => ({ ...c, strokes: [...c.strokes, s] })); }
     else if (liveShape.current) {
       const s = liveShape.current; liveShape.current = null;
       if (Math.hypot(s.x2 - s.x1, s.y2 - s.y1) > 6) onChange(c => ({ ...c, shapes: [...c.shapes, s] })); else schedule();

@@ -14,6 +14,7 @@ const ICON: Record<string, string> = {
 const ic = (k: string) => <I d={ICON[k]} />;
 const MAIN: [Tool, string, string][] = [['pen', 'pen', 'Stift (P)'], ['highlighter', 'highlighter', 'Textmarker (H)'], ['eraser', 'eraser', 'Radierer (E)'], ['text', 'text', 'Textfeld (T)'], ['select', 'select', 'Auswahl: Bilder bewegen, Links öffnen (V)'], ['link', 'link', 'Link setzen: Bereich aufziehen (K)'], ['mark', 'mark', 'Markieren: Bereich aufziehen und beschriften – später abfragen/exportieren (M)']];
 const SHAPES: [Tool, string][] = [['line', 'Linie (L)'], ['arrow', 'Pfeil (A)'], ['rect', 'Rechteck (R)'], ['ellipse', 'Ellipse (O)']];
+export const MARKER_COLORS = ['#facc15', '#4ade80', '#f472b6', '#fb923c', '#38bdf8', '#c084fc', '#f87171', '#e5e7eb'];
 export const COLORS = ['#111111', '#1d4ed8', '#dc2626', '#16a34a', '#ea8f00', '#7c3aed', '#0891b2', '#db2777'];
 
 interface Props {
@@ -39,11 +40,11 @@ export function Toolbar(p: Props) {
       <Sep />
       <Menu width="w-60" title="Farbe" className="!px-2" button={<i className="block w-7 h-7 rounded-full ring-2 ring-[var(--line)]" style={{ background: p.color }} />}>
         <div className="grid grid-cols-4 gap-2 p-1">
-          {COLORS.map(c => <button key={c} aria-label={c} onClick={() => p.setColor(c)} className="touch-target grid place-items-center"><span className={`w-8 h-8 rounded-full border border-[var(--line)] ${p.color === c ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]' : ''}`} style={{ background: c }} /></button>)}
+          {(p.tool === 'highlighter' ? MARKER_COLORS : COLORS).map(c => <button key={c} aria-label={c} onClick={() => p.setColor(c)} className="touch-target grid place-items-center"><span className={`w-8 h-8 rounded-full border border-[var(--line)] ${p.color === c ? 'ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]' : ''}`} style={{ background: c }} /></button>)}
         </div>
         <label className="flex items-center gap-3 px-2 text-sm">Eigene Farbe <input type="color" className="w-10 h-10 bg-transparent" value={p.color} onChange={e => p.setColor(e.target.value)} /></label>
       </Menu>
-      <input type="range" min={1} max={30} step={1} value={p.size} onChange={e => p.setSize(Number(e.target.value))} title={`Strichstärke ${p.size}`} className="w-28 h-10 mx-1 accent-[var(--accent)] shrink-0" />
+      <input type="range" min={p.tool === 'highlighter' ? 10 : 1} max={p.tool === 'highlighter' ? 70 : 30} step={1} value={p.size} onChange={e => p.setSize(Number(e.target.value))} title={`Strichstärke ${p.size}`} className="w-28 h-10 mx-1 accent-[var(--accent)] shrink-0" />
       <span className="flex-1 min-w-2" />
       <button className={btn()} onClick={() => p.setPenOnly(!p.penOnly)} title={p.penOnly ? 'Nur der Stift zeichnet, Finger bewegt das Blatt (tippen = Finger zeichnet auch)' : 'Finger zeichnet auch (tippen = nur Stift)'}>{p.penOnly ? ic('stylus') : ic('hand')}</button>
       <Sep />
