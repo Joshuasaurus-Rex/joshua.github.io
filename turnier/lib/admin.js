@@ -5,6 +5,7 @@ const ea = require('./ea.js');
 const sync = require('./sync.js');
 const { laden, spielplanErzeugen, koErzeugen } = require('./turnier.js');
 
+const { OFFENES_ENDE } = require('../config.js');
 const sitzungen = new Map();
 const DAUER = 7 * 24 * 3600 * 1000;
 
@@ -25,7 +26,7 @@ const lokal = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socke
 
 // <input type="datetime-local"> in Ortszeit des Servers
 const zuFeld = s => {
-  if (!s) return '';
+  if (!s || s === OFFENES_ENDE) return '';
   const d = new Date(s * 1000);
   return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
@@ -39,15 +40,15 @@ const knopf = (aktion, text, felder = {}, frage) => html`<form method="post" act
 const turnierFelder = t => html`
   <label>Name <input name="name" required maxlength="60" value="${t.name}"></label>
   <label>Start <input type="datetime-local" name="start" required value="${zuFeld(t.start)}"></label>
-  <label>Ende <input type="datetime-local" name="ende" required value="${zuFeld(t.ende)}"></label>
+  <label>Ende (leer = offen) <input type="datetime-local" name="ende" value="${zuFeld(t.ende)}"></label>
   <label>Weiter je Gruppe <input type="number" name="weiter" min="1" max="16" class="tor" value="${t.weiter}"></label>
   <label><input type="checkbox" name="rueck" ${t.rueck ? 'checked' : ''}> Hin- und Rückspiel</label>
   <label><input type="checkbox" name="ko" ${t.ko ? 'checked' : ''}> mit K.-o.-Runde</label>
   <label><input type="checkbox" name="platz3" ${t.platz3 ? 'checked' : ''}> Spiel um Platz 3</label>`;
 
 function turnierWerte(f) {
-  const start = ausFeld(f.start), ende = ausFeld(f.ende);
-  if (!f.name.trim() || !start || !ende || ende <= start) throw new Error('Bitte Name, Start und ein Ende nach dem Start angeben.');
+  const start = ausFeld(f.start), ende = f.ende ? ausFeld(f.ende) : OFFENES_ENDE;
+  if (!f.name.trim() || !start || !ende || ende <= start) throw new Error('Bitte Name und Start angeben. Ein Ende muss nach dem Start liegen.');
   return [f.name.trim(), start, ende, ganz(f.weiter, 2) || 1, f.rueck ? 1 : 0, f.ko ? 1 : 0, f.platz3 ? 1 : 0];
 }
 
@@ -60,7 +61,7 @@ function uebersicht(db) {
     ${s.fehler.map(f => html`<p class="fehler">${f}</p>`)}${knopf('/admin/abfragen', 'Jetzt abfragen')} ${knopf('/admin/abmelden', 'Abmelden')}</div>
     ${liste.map(t => html`<div class="karte"><h2><a href="/admin/t/${t.id}">${t.name}</a></h2></div>`)}
     <div class="karte"><h2>Neues Turnier</h2><form method="post" action="/admin/turnier" class="zeile">
-      ${turnierFelder({ name: '', start: jetzt, ende: jetzt + 14 * 86400, weiter: 2, ko: 1, platz3: 1 })}<button class="haupt">Anlegen</button></form></div>`;
+      ${turnierFelder({ name: '', start: jetzt, ende: OFFENES_ENDE, weiter: 2, ko: 1, platz3: 1 })}<button class="haupt">Anlegen</button></form></div>`;
 }
 
 function ergebnisFormular(id, a, ko, spiele) {

@@ -1,3 +1,4 @@
+const { OFFENES_ENDE } = require('../config.js');
 // Kleine HTML-Helfer: alles, was eingesetzt wird, wird maskiert, außer es ist selbst html``.
 class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
 const maske = v => {
@@ -8,7 +9,7 @@ const maske = v => {
 };
 const html = (teile, ...werte) => new Html(teile.reduce((a, t, i) => a + maske(werte[i - 1]) + t));
 
-const datum = s => s ? new Date(s * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
+const datum = s => s === OFFENES_ENDE ? 'offen' : s ? new Date(s * 1000).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
 
 function seite({ titel, nav = [], inhalt, meldung, neuLaden }) {
   return String(html`<!DOCTYPE html>

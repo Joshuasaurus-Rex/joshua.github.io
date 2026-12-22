@@ -11,7 +11,7 @@ Es müssen keine Pakete installiert werden.
 `node demo.js` (eigene Datenbank `data/demo.db`, fragt EA nicht ab)
 
 ## Turnier anlegen
-1. Name, Start und Ende eintragen, K.-o.-Runde an- oder abwählen.
+1. Name und Start eintragen (Ende freiwillig), K.-o.-Runde an- oder abwählen.
 2. Clubs per Club-ID oder Namenssuche hinzufügen und einer Gruppe zuweisen.
 3. „Spielplan neu erzeugen“ (oder „Gruppen auslosen“).
 4. Spielen. Gewertet werden Freundschaftsspiele zwischen Teilnehmern im Zeitraum.
