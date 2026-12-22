@@ -1,0 +1,32 @@
+:root { --bg:#0f1420; --karte:#182033; --linie:#2b3650; --text:#e8ecf4; --grau:#93a0ba; --akzent:#35c46a; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, sans-serif; }
+header, main { max-width:1100px; margin:0 auto; padding:12px; }
+h1 { margin:8px 0; font-size:1.5rem; }
+h2 { font-size:1.15rem; margin:0 0 8px; }
+h3 { font-size:.95rem; color:var(--grau); margin:12px 0 4px; }
+nav { display:flex; gap:6px; flex-wrap:wrap; }
+button, input, select { font:inherit; color:var(--text); background:var(--karte); border:1px solid var(--linie); border-radius:8px; padding:7px 12px; }
+button { cursor:pointer; }
+button.haupt, nav button.aktiv { background:var(--akzent); border-color:var(--akzent); color:#06210f; font-weight:600; }
+button.klein { padding:3px 8px; font-size:.85rem; }
+input[type=number].tor { width:48px; padding:4px; text-align:center; }
+.karte { background:var(--karte); border:1px solid var(--linie); border-radius:12px; padding:14px; margin-bottom:14px; overflow-x:auto; }
+.karte input, .karte select, .karte button { background:var(--bg); }
+.karte button.haupt { background:var(--akzent); }
+.zeile { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+.raster { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); }
+.raster .karte { margin:0; }
+table { width:100%; border-collapse:collapse; }
+th, td { padding:5px 4px; border-bottom:1px solid var(--linie); text-align:center; }
+th { color:var(--grau); font-weight:500; font-size:.8rem; }
+td.name, th.name { text-align:left; }
+tr.weiter td:first-child { box-shadow:inset 3px 0 var(--akzent); }
+.spiel { display:grid; grid-template-columns:1fr auto 1fr; gap:6px; align-items:center; padding:4px 0; }
+.spiel .heim { text-align:right; }
+.baum { display:flex; gap:14px; overflow-x:auto; align-items:stretch; }
+.runde { display:flex; flex-direction:column; justify-content:space-around; min-width:240px; gap:10px; }
+.partie { background:var(--karte); border:1px solid var(--linie); border-radius:10px; padding:8px; }
+.seite { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:2px 0; }
+.seite.sieger { color:var(--akzent); font-weight:600; }
+.grau { color:var(--grau); font-size:.9rem; }
