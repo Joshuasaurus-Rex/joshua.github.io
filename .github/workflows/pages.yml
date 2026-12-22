@@ -30,7 +30,7 @@ jobs:
       - name: Seite zusammenstellen (bestehende Seiten + /schulapp/)
         run: |
           mkdir _site
-          rsync -a --exclude='.git' --exclude='.github' --exclude='schulapp' --exclude='_site' ./ _site/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='schulapp' --exclude='turnier' --exclude='_site' ./ _site/
           mkdir _site/schulapp
           cp -r schulapp/dist/. _site/schulapp/
       - uses: actions/upload-pages-artifact@v3

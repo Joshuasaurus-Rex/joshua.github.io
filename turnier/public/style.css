@@ -30,3 +30,20 @@ tr.weiter td:first-child { box-shadow:inset 3px 0 var(--akzent); }
 .seite { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:2px 0; }
 .seite.sieger { color:var(--akzent); font-weight:600; }
 .grau { color:var(--grau); font-size:.9rem; }
+a { color:var(--text); }
+.kopf { display:flex; justify-content:space-between; margin:0; color:var(--grau); font-size:.9rem; }
+.kopf a { color:var(--grau); }
+nav a { text-decoration:none; background:var(--karte); border:1px solid var(--linie); border-radius:8px; padding:7px 12px; }
+nav a.aktiv { background:var(--akzent); border-color:var(--akzent); color:#06210f; font-weight:600; }
+.spiel { grid-template-columns:1fr auto 1fr; }
+.spiel small { grid-column:1 / -1; text-align:center; }
+.spiel.gross { font-size:1.3rem; }
+.stand { display:inline-block; min-width:4.5em; text-align:center; font-weight:700; }
+.marke { display:inline-block; border:1px solid var(--linie); border-radius:6px; padding:0 6px; font-size:.75rem; color:var(--grau); }
+.fehler { color:#ff8a80; }
+.meldung { border-color:#ff8a80; }
+.inline { display:inline-block; margin:0 6px 6px 0; }
+details { border-bottom:1px solid var(--linie); padding:6px 0; }
+label { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+input, select { max-width:100%; }
+@media (max-width:600px) { .raster { grid-template-columns:1fr; } th, td { font-size:.85rem; padding:4px 2px; } }
