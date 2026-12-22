@@ -3,6 +3,8 @@
   const leer = () => ({ teams: [], gruppen: null, ko: null, opt: { anzahl: 2, weiter: 2, rueck: false, platz3: true } });
   let daten = laden();
   let ansicht = 'teams';
+  let eaSpiele = [];
+  let turnierSpiele = new Set();
 
   function laden() {
     try { return Object.assign(leer(), JSON.parse(localStorage.getItem(KEY))); }
@@ -18,9 +20,10 @@
   const imTurnier = id => daten.gruppen && daten.gruppen.some(g => g.teams.includes(id));
 
   function render() {
-    nav.innerHTML = [['teams','Teams'], ['gruppen','Gruppen'], ['ko','K.-o.-Runde'], ['daten','Daten']]
+    turnierSpiele = Auto.anwenden(daten, eaSpiele);
+    nav.innerHTML = [['teams','Teams'], ['gruppen','Gruppen'], ['ko','K.-o.-Runde'], ['stats','Statistik'], ['daten','Daten']]
       .map(([k, t]) => `<button data-nav="${k}" class="${k === ansicht ? 'aktiv' : ''}">${t}</button>`).join('');
-    main.innerHTML = { teams: vTeams, gruppen: vGruppen, ko: vKo, daten: vDaten }[ansicht]();
+    main.innerHTML = { teams: vTeams, gruppen: vGruppen, ko: vKo, stats: vStats, daten: vDaten }[ansicht]();
   }
 
   function vTeams() {
@@ -96,12 +99,25 @@
       <p><button data-aktion="koWeg">K.-o.-Runde zurücksetzen</button></p>`;
   }
 
+  function vStats() {
+    const liste = Auto.spielerStatistik(eaSpiele, turnierSpiele);
+    if (!liste.length) return '<p class="grau">Noch keine Spiele von EA zugeordnet.</p>';
+    const verein = c => esc((daten.teams.find(t => String(t.clubId) === c) || { name: c }).name);
+    return `<div class="karte"><h2>Spieler (${turnierSpiele.size} Spiele)</h2><table>
+      <tr><th class="name">Spieler</th><th class="name">Team</th><th>Sp</th><th>Tore</th><th>Vorl.</th><th>Ø Note</th><th>Pass %</th><th>Zweik.</th><th>Paraden</th><th>Rot</th><th>MVP</th></tr>
+      ${liste.map(p => `<tr><td class="name">${esc(p.name)}</td><td class="name">${verein(p.club)}</td><td>${p.sp}</td><td><b>${p.tore}</b></td><td>${p.vorlagen}</td><td>${p.note.toFixed(1)}</td><td>${p.passversuche ? Math.round(100 * p.paesse / p.passversuche) : '–'}</td><td>${p.zweikaempfe}</td><td>${p.paraden}</td><td>${p.rot}</td><td>${p.mvp}</td></tr>`).join('')}
+      </table></div>`;
+  }
+
   function vDaten() {
     return `<div class="karte"><h2>Sichern &amp; Laden</h2>
       <p class="grau">Alles wird nur in diesem Browser gespeichert. Zum Sichern oder Umziehen die Datei exportieren.</p>
       <div class="zeile"><button data-aktion="export">Exportieren</button>
       <label>Importieren: <input type="file" id="import" accept=".json"></label></div>
-      <button data-aktion="alles">Alles löschen</button></div>`;
+      <button data-aktion="alles">Alles löschen</button></div>
+      <div class="karte"><h2>Automatische Ergebnisse (EA)</h2>
+      <p class="grau">Nach dem Auslosen exportieren und die Datei im GitHub-Projekt als <b>turnier/data/turnier.json</b> hochladen.
+      Danach werden Freundschaftsspiele zwischen den Teams automatisch abgeholt. Geladene Spiele: ${eaSpiele.length}</p></div>`;
   }
 
   function auslosen() {
@@ -120,6 +136,7 @@
       return { teams, spiele: Logik.spielplan(teams, rueck) };
     });
     daten.ko = null;
+    daten.start = Math.floor(Date.now() / 1000);
   }
 
   function koErstellen() {
@@ -191,11 +208,13 @@
       if (daten.ko && !confirm('Die K.-o.-Runde wird dadurch zurückgesetzt. Ergebnis ändern?')) return render();
       daten.ko = null;
       daten.gruppen[d.g].spiele[d.s][d.art] = zahl;
+      delete daten.gruppen[d.g].spiele[d.s].matchId;
     } else if (d.k !== undefined) {
       const baum = Logik.koBaum(daten.ko, daten.opt.platz3);
       const m = baum.runden.flat().concat(baum.dritter || []).find(m => m.key === d.k);
       const erg = daten.ko.results[d.k] = m.e || { a: m.a, b: m.b, th: null, tg: null, ph: null, pg: null };
       erg[d.art] = zahl;
+      if (d.art === 'th' || d.art === 'tg') delete erg.matchId;
       if (erg.th !== erg.tg) erg.ph = erg.pg = null;
     } else return;
     speichern();
@@ -209,5 +228,16 @@
     });
   });
 
+  // Veröffentlichten Stand und abgeholte EA-Spiele laden (geht nicht beim Öffnen als lokale Datei)
+  const holen = datei => fetch('data/' + datei, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+  async function nachladen() {
+    const [stand, spiele] = await Promise.all([holen('turnier.json'), holen('spiele.json')]);
+    // Zuschauer ohne eigenen Stand sehen das veröffentlichte Turnier
+    if (stand && !localStorage.getItem(KEY)) daten = Object.assign(leer(), stand);
+    if (spiele) eaSpiele = spiele;
+    if (!/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) render();
+  }
   render();
+  nachladen();
+  setInterval(nachladen, 60000);
 })();
