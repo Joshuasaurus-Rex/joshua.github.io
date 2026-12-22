@@ -1,0 +1,13 @@
+name: EA-Zugriff testen (temporär)
+on:
+  push:
+    branches: [claude/sleepy-maxwell-rb09q9]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          node -e 'fetch("https://proclubs.ea.com/api/fc/allTimeLeaderboard/search?platform=common-gen5&clubName=united",{headers:{"user-agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Safari/537.36",accept:"application/json","accept-language":"de-DE,de;q=0.9"},signal:AbortSignal.timeout(20000)}).then(r=>{console.log("Status",r.status);process.exit(r.ok?0:1)}).catch(e=>{console.log(e.message,e.cause&&e.cause.code);process.exit(1)})'
